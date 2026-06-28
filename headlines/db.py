@@ -1,0 +1,225 @@
+"""SQLite storage for headlines, dedupe hashes, country pulses, scrape log.
+
+Token saving works through the `seen` table: every candidate text ever
+scraped is hashed and recorded, so a candidate is sent to the LLM at most
+once in the system's lifetime — re-scrapes of an unchanged homepage cost
+zero LLM tokens.
+"""
+
+import hashlib
+import json
+import re
+import sqlite3
+import datetime
+import threading
+
+from .config import PROJECT_ROOT
+
+DB_FILE = PROJECT_ROOT / "data" / "headlines.db"
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS headlines (
+  id INTEGER PRIMARY KEY,
+  hash TEXT UNIQUE NOT NULL,
+  code TEXT NOT NULL,
+  country TEXT NOT NULL,
+  outlet TEXT NOT NULL,
+  source_url TEXT,
+  original TEXT NOT NULL,
+  language TEXT,
+  english TEXT,
+  category TEXT,
+  tone TEXT,                -- positive | neutral | negative
+  scope TEXT,               -- domestic | foreign | both
+  frame TEXT,               -- e.g. "national pride & achievement"
+  countries_mentioned TEXT, -- JSON array of ISO codes
+  entities TEXT,            -- JSON array of {name, type, identity}
+  llm TEXT,
+  first_seen TEXT NOT NULL,
+  last_seen TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_headlines_code ON headlines(code);
+CREATE INDEX IF NOT EXISTS idx_headlines_first_seen ON headlines(first_seen);
+
+CREATE TABLE IF NOT EXISTS seen (
+  hash TEXT PRIMARY KEY,
+  first_seen TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS country_pulse (
+  code TEXT PRIMARY KEY,
+  country TEXT NOT NULL,
+  summary TEXT,
+  themes TEXT,              -- JSON array of short theme strings
+  updated TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS events (
+  id INTEGER PRIMARY KEY,
+  title TEXT UNIQUE NOT NULL,
+  description TEXT,
+  created TEXT NOT NULL,
+  updated TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS pulse_history (
+  id INTEGER PRIMARY KEY,
+  code TEXT NOT NULL,
+  country TEXT NOT NULL,
+  summary TEXT,
+  themes TEXT,
+  values_json TEXT,
+  worldview TEXT,
+  updated TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_pulse_history ON pulse_history(code, updated);
+
+CREATE TABLE IF NOT EXISTS scrape_log (
+  id INTEGER PRIMARY KEY,
+  ts TEXT NOT NULL,
+  outlet TEXT NOT NULL,
+  code TEXT NOT NULL,
+  candidates INTEGER,
+  new_candidates INTEGER,
+  accepted INTEGER,
+  error TEXT
+);
+"""
+
+_lock = threading.Lock()
+_local = threading.local()
+
+
+def now() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def local_day_to_utc(day: str, end: bool = False) -> str:
+    """Convert a local-time calendar day (YYYY-MM-DD) to the UTC timestamp
+    of its start (or end). Stored timestamps are UTC; users think local."""
+    t = datetime.datetime.fromisoformat(day + ("T23:59:59" if end else "T00:00:00"))
+    return t.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def connect() -> sqlite3.Connection:
+    conn = getattr(_local, "conn", None)
+    if conn is None:
+        DB_FILE.parent.mkdir(exist_ok=True)
+        conn = sqlite3.connect(DB_FILE, timeout=30)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.executescript(_SCHEMA)
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(country_pulse)")}
+        if "values_json" not in cols:
+            conn.execute("ALTER TABLE country_pulse ADD COLUMN values_json TEXT")
+            conn.execute("ALTER TABLE country_pulse ADD COLUMN worldview TEXT")
+            conn.commit()
+        hcols = {r[1] for r in conn.execute("PRAGMA table_info(headlines)")}
+        if "event_id" not in hcols:
+            # NULL = not yet clustered; 0 = clustered as local one-off (no event)
+            conn.execute("ALTER TABLE headlines ADD COLUMN event_id INTEGER")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_headlines_event ON headlines(event_id)")
+            conn.commit()
+        ecols = {r[1] for r in conn.execute("PRAGMA table_info(events)")}
+        if "centroid" not in ecols:
+            # centroid: float32 embedding bytes, the mean of member headlines
+            conn.execute("ALTER TABLE events ADD COLUMN centroid BLOB")
+            conn.execute("ALTER TABLE events ADD COLUMN n_members INTEGER DEFAULT 0")
+            conn.commit()
+        _local.conn = conn
+    return conn
+
+
+def candidate_hash(outlet: str, text: str) -> str:
+    normalized = re.sub(r"\W+", "", text.lower())
+    return hashlib.sha1(f"{outlet}|{normalized}".encode()).hexdigest()
+
+
+def filter_unseen(outlet: str, candidates: list) -> list:
+    """Return only candidates whose hash has never been seen before."""
+    conn = connect()
+    fresh = []
+    for text in candidates:
+        h = candidate_hash(outlet, text)
+        if not conn.execute("SELECT 1 FROM seen WHERE hash = ?", (h,)).fetchone():
+            fresh.append(text)
+    return fresh
+
+
+def mark_seen(outlet: str, candidates: list):
+    conn = connect()
+    ts = now()
+    with _lock:
+        conn.executemany(
+            "INSERT OR IGNORE INTO seen (hash, first_seen) VALUES (?, ?)",
+            [(candidate_hash(outlet, t), ts) for t in candidates],
+        )
+        conn.commit()
+
+
+def insert_headline(item: dict) -> bool:
+    """Insert an analyzed headline. Returns False if already stored."""
+    conn = connect()
+    ts = now()
+    h = candidate_hash(item["outlet"], item["original"])
+    with _lock:
+        cur = conn.execute(
+            """INSERT INTO headlines
+               (hash, code, country, outlet, source_url, original, language,
+                english, category, tone, scope, frame, countries_mentioned,
+                entities, llm, first_seen, last_seen)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+               ON CONFLICT(hash) DO UPDATE SET last_seen = excluded.last_seen""",
+            (h, item["code"], item["country"], item["outlet"], item.get("url"),
+             item["original"], item.get("language"), item.get("english"),
+             item.get("category"), item.get("tone"), item.get("scope"),
+             item.get("frame"), json.dumps(item.get("countries_mentioned", [])),
+             json.dumps(item.get("entities", []), ensure_ascii=False),
+             item.get("llm"), ts, ts),
+        )
+        conn.commit()
+    return cur.lastrowid is not None
+
+
+def log_scrape(outlet, code, candidates=0, new_candidates=0, accepted=0, error=None):
+    conn = connect()
+    with _lock:
+        conn.execute(
+            "INSERT INTO scrape_log (ts, outlet, code, candidates, new_candidates, accepted, error)"
+            " VALUES (?,?,?,?,?,?,?)",
+            (now(), outlet, code, candidates, new_candidates, accepted, error),
+        )
+        conn.commit()
+
+
+def save_pulse(code, country, summary, themes, values=None, worldview=None):
+    conn = connect()
+    with _lock:
+        conn.execute(
+            """INSERT INTO country_pulse
+               (code, country, summary, themes, values_json, worldview, updated)
+               VALUES (?,?,?,?,?,?,?)
+               ON CONFLICT(code) DO UPDATE SET
+                 summary = excluded.summary, themes = excluded.themes,
+                 values_json = excluded.values_json, worldview = excluded.worldview,
+                 updated = excluded.updated""",
+            (code, country, summary, json.dumps(themes, ensure_ascii=False),
+             json.dumps(values or {}), worldview, now()),
+        )
+        conn.execute(
+            """INSERT INTO pulse_history
+               (code, country, summary, themes, values_json, worldview, updated)
+               VALUES (?,?,?,?,?,?,?)""",
+            (code, country, summary, json.dumps(themes, ensure_ascii=False),
+             json.dumps(values or {}), worldview, now()),
+        )
+        conn.commit()
+
+
+def recent_headlines(code: str, limit: int = 40) -> list:
+    conn = connect()
+    rows = conn.execute(
+        "SELECT * FROM headlines WHERE code = ? ORDER BY first_seen DESC, id DESC LIMIT ?",
+        (code, limit),
+    ).fetchall()
+    return [dict(r) for r in rows]

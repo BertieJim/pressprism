@@ -1,0 +1,30 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Secrets / API keys
+keeees.ke
+*.ke
+
+# Database (runtime data) — keep data/sources.json, ignore the live DB
+data/headlines.db
+data/headlines.db-shm
+data/headlines.db-wal
+
+# Runtime logs & legacy scrape outputs
+*.log
+output/
+
+# OS junk
+.DS_Store
+
+# Local scratch / session notes
+fable_context.txt
+goal*.txt
