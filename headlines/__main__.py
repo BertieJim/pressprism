@@ -35,6 +35,11 @@ def main():
     sub.add_parser("serve", help="Run the web server + background scraper (port 8400).")
     sub.add_parser("events", help="Cluster all unassigned headlines into events.")
 
+    p_sub = sub.add_parser("sub", help="Grant/revoke a test subscription for an "
+                                       "email (manual; Stripe wiring comes later).")
+    p_sub.add_argument("email")
+    p_sub.add_argument("--revoke", action="store_true", help="Revoke instead of grant.")
+
     args = parser.parse_args()
     if args.command == "cycle":
         from .incremental import run_cycle
@@ -51,6 +56,13 @@ def main():
     elif args.command == "serve":
         from .server import main as serve
         serve()
+    elif args.command == "sub":
+        from . import db
+        user = db.get_or_create_user(args.email)
+        db.set_subscription(user["id"], is_subscribed=not args.revoke,
+                            status=None if args.revoke else "manual")
+        state = "revoked" if args.revoke else "granted"
+        print(f"subscription {state} for {user['email']} (id {user['id']})")
     elif args.command == "scrape":
         from .pipeline import run
         run(countries=args.country, outlets=args.outlet, limit=args.limit,

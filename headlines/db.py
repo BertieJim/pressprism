@@ -46,6 +46,16 @@ CREATE TABLE IF NOT EXISTS seen (
   first_seen TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY,
+  email TEXT UNIQUE NOT NULL,
+  created TEXT NOT NULL,
+  stripe_customer_id TEXT,
+  subscription_status TEXT,        -- e.g. active | canceled | past_due (set by Stripe later)
+  current_period_end TEXT,         -- ISO; access valid until (informational for now)
+  is_subscribed INTEGER DEFAULT 0  -- denormalized flag for fast paywall checks
+);
+
 CREATE TABLE IF NOT EXISTS country_pulse (
   code TEXT PRIMARY KEY,
   country TEXT NOT NULL,
@@ -109,23 +119,37 @@ def connect() -> sqlite3.Connection:
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL")
         conn.executescript(_SCHEMA)
-        cols = {r[1] for r in conn.execute("PRAGMA table_info(country_pulse)")}
-        if "values_json" not in cols:
-            conn.execute("ALTER TABLE country_pulse ADD COLUMN values_json TEXT")
-            conn.execute("ALTER TABLE country_pulse ADD COLUMN worldview TEXT")
-            conn.commit()
-        hcols = {r[1] for r in conn.execute("PRAGMA table_info(headlines)")}
-        if "event_id" not in hcols:
-            # NULL = not yet clustered; 0 = clustered as local one-off (no event)
-            conn.execute("ALTER TABLE headlines ADD COLUMN event_id INTEGER")
-            conn.execute("CREATE INDEX IF NOT EXISTS idx_headlines_event ON headlines(event_id)")
-            conn.commit()
-        ecols = {r[1] for r in conn.execute("PRAGMA table_info(events)")}
-        if "centroid" not in ecols:
-            # centroid: float32 embedding bytes, the mean of member headlines
-            conn.execute("ALTER TABLE events ADD COLUMN centroid BLOB")
-            conn.execute("ALTER TABLE events ADD COLUMN n_members INTEGER DEFAULT 0")
-            conn.commit()
+        # Schema migrations: serialize across threads. uvicorn's worker pool can
+        # call connect() concurrently on first boot; two threads racing the same
+        # ALTER would throw "duplicate column". Holding _lock and re-reading
+        # PRAGMA inside it means the second thread sees the committed column.
+        with _lock:
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(country_pulse)")}
+            if "values_json" not in cols:
+                conn.execute("ALTER TABLE country_pulse ADD COLUMN values_json TEXT")
+                conn.execute("ALTER TABLE country_pulse ADD COLUMN worldview TEXT")
+                conn.commit()
+            hcols = {r[1] for r in conn.execute("PRAGMA table_info(headlines)")}
+            if "event_id" not in hcols:
+                # NULL = not yet clustered; 0 = clustered as local one-off (no event)
+                conn.execute("ALTER TABLE headlines ADD COLUMN event_id INTEGER")
+                conn.execute("CREATE INDEX IF NOT EXISTS idx_headlines_event ON headlines(event_id)")
+                conn.commit()
+            ecols = {r[1] for r in conn.execute("PRAGMA table_info(events)")}
+            if "centroid" not in ecols:
+                # centroid: float32 embedding bytes, the mean of member headlines
+                conn.execute("ALTER TABLE events ADD COLUMN centroid BLOB")
+                conn.execute("ALTER TABLE events ADD COLUMN n_members INTEGER DEFAULT 0")
+                conn.commit()
+            ucols = {r[1] for r in conn.execute("PRAGMA table_info(users)")}
+            if "password_hash" not in ucols:
+                # optional password login (magic link stays the default + recovery)
+                conn.execute("ALTER TABLE users ADD COLUMN password_hash TEXT")
+                conn.commit()
+            if "preferred_lang" not in ucols:
+                # ISO code; content language the user wants (default English)
+                conn.execute("ALTER TABLE users ADD COLUMN preferred_lang TEXT")
+                conn.commit()
         _local.conn = conn
     return conn
 
@@ -213,6 +237,67 @@ def save_pulse(code, country, summary, themes, values=None, worldview=None):
             (code, country, summary, json.dumps(themes, ensure_ascii=False),
              json.dumps(values or {}), worldview, now()),
         )
+        conn.commit()
+
+
+def get_or_create_user(email: str) -> dict:
+    email = email.strip().lower()
+    conn = connect()
+    with _lock:
+        conn.execute("INSERT OR IGNORE INTO users (email, created) VALUES (?, ?)",
+                     (email, now()))
+        conn.commit()
+    return get_user_by_email(email)
+
+
+def get_user(uid: int) -> dict | None:
+    conn = connect()
+    r = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+    return dict(r) if r else None
+
+
+def get_user_by_email(email: str) -> dict | None:
+    conn = connect()
+    r = conn.execute("SELECT * FROM users WHERE email = ?",
+                     (email.strip().lower(),)).fetchone()
+    return dict(r) if r else None
+
+
+def set_subscription(uid: int, *, status=None, current_period_end=None,
+                     is_subscribed=None, stripe_customer_id=None):
+    """Update subscription fields. Stripe's webhook will drive this later;
+    for now it's set manually (CLI `headlines sub`) to test the paywall."""
+    fields, params = [], []
+    if status is not None:
+        fields.append("subscription_status = ?"); params.append(status)
+    if current_period_end is not None:
+        fields.append("current_period_end = ?"); params.append(current_period_end)
+    if is_subscribed is not None:
+        fields.append("is_subscribed = ?"); params.append(1 if is_subscribed else 0)
+    if stripe_customer_id is not None:
+        fields.append("stripe_customer_id = ?"); params.append(stripe_customer_id)
+    if not fields:
+        return
+    conn = connect()
+    with _lock:
+        conn.execute(f"UPDATE users SET {', '.join(fields)} WHERE id = ?",
+                     params + [uid])
+        conn.commit()
+
+
+def set_password_hash(uid: int, password_hash: str):
+    conn = connect()
+    with _lock:
+        conn.execute("UPDATE users SET password_hash = ? WHERE id = ?",
+                     (password_hash, uid))
+        conn.commit()
+
+
+def set_preferred_lang(uid: int, lang: str):
+    conn = connect()
+    with _lock:
+        conn.execute("UPDATE users SET preferred_lang = ? WHERE id = ?",
+                     (lang, uid))
         conn.commit()
 
 

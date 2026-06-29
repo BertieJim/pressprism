@@ -1,0 +1,14 @@
+# Keep the build context small and never bake secrets/data into the image.
+.git
+.venv
+data
+output
+*.log
+__pycache__
+**/__pycache__
+*.pyc
+.DS_Store
+keeees.ke
+fable_context.txt
+goal*.txt
+deploy

@@ -12,11 +12,16 @@ wheels/
 # Secrets / API keys
 keeees.ke
 *.ke
+resend.api
+*.api
 
 # Database (runtime data) — keep data/sources.json, ignore the live DB
 data/headlines.db
 data/headlines.db-shm
 data/headlines.db-wal
+
+# Auto-generated session signing secret
+data/.session_secret
 
 # Runtime logs & legacy scrape outputs
 *.log

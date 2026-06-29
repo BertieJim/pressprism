@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>World Headlines — what every country cares about</title>
+<title>Press Prism — the world's news, refracted by every newsroom</title>
+<link rel="icon" type="image/svg+xml" href="/static/logo.svg">
 <style>
   :root {
     --bg: #0e1116; --panel: #161b24; --panel2: #1d2430; --line: #2a3342;
@@ -14,8 +15,11 @@
   body { margin: 0; background: var(--bg); color: var(--text);
          font: 15px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif; }
   header { padding: 22px 28px 10px; display: flex; flex-wrap: wrap;
-           align-items: baseline; gap: 14px; }
-  h1 { font-size: 22px; margin: 0; }
+           align-items: center; gap: 14px; }
+  .brand { display: flex; align-items: center; gap: 11px; }
+  .brand .logo { display: block; width: 38px; height: 38px; flex-shrink: 0; }
+  h1 { font-size: 22px; margin: 0; line-height: 1.15; letter-spacing: .2px; }
+  .tagline { color: var(--dim); font-size: 12.5px; margin-top: 1px; }
   #stats { color: var(--dim); font-size: 13px; }
   #controls { padding: 0 28px 16px; display: flex; gap: 10px; flex-wrap: wrap; }
   #search, #sort, #mapmode, #daypick { background: var(--panel); color: var(--text);
@@ -143,12 +147,46 @@
   .badge.new { color: var(--accent); }
   .tev .cnt { color: var(--dim); font-size: 11.5px; margin-left: auto; flex-shrink: 0; }
   .tnote { color: var(--dim); font-size: 13px; font-style: italic; padding: 30px 0; }
+  /* accounts + paywall */
+  #authbox { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .authlink { background: var(--panel); border: 1px solid var(--line); color: var(--text);
+    border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer;
+    text-decoration: none; display: inline-block; }
+  .authlink:hover { border-color: var(--accent); }
+  #paywallbar { margin: 0 28px 16px; padding: 10px 16px; border-radius: 10px;
+    background: #1d2a3f; border: 1px solid #2c4a6e; font-size: 13.5px;
+    display: none; gap: 12px; align-items: center; flex-wrap: wrap; }
+  #paywallbar.open { display: flex; }
+  #authmodal { position: fixed; inset: 0; background: rgba(8,10,14,.92); display: none;
+    align-items: center; justify-content: center; z-index: 30; }
+  #authmodal.open { display: flex; }
+  #authcard { background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+    width: min(420px, 92vw); padding: 26px 28px; }
+  #authcard h2 { margin: 0 0 6px; font-size: 19px; }
+  #authcard p { color: var(--dim); font-size: 13.5px; margin: 0 0 16px; }
+  #authemail, .authinput { width: 100%; background: var(--panel2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 14px;
+    margin-bottom: 8px; color-scheme: dark; }
+  #authcard h3 { font-size: 13.5px; margin: 18px 0 4px; color: var(--text); }
+  #authcard .sub { color: var(--dim); font-size: 12.5px; margin: 0 0 8px; }
+  .authmsg { font-size: 12.5px; margin: 4px 0 0; min-height: 15px; }
+  .authmsg.err { color: var(--neg); } .authmsg.ok { color: var(--pos); }
+  .acctsec { border-top: 1px solid var(--line); padding-top: 6px; margin-top: 12px; }
+  .linkbtn { background: none; border: none; color: var(--accent); cursor: pointer;
+    font-size: 13px; padding: 0; text-decoration: underline; }
 </style>
 </head>
 <body>
 <header>
-  <h1>🌍 World Headlines</h1>
+  <div class="brand">
+    <img class="logo" src="/static/logo.svg" alt="Press Prism logo">
+    <div>
+      <h1>Press Prism</h1>
+      <div class="tagline">The same news, refracted through every nation's newsroom</div>
+    </div>
+  </div>
   <span id="stats">loading…</span>
+  <span id="authbox"></span>
 </header>
 <div id="controls">
   <div class="tabs">
@@ -167,13 +205,14 @@
   <div class="tabs" id="timetabs">
     <button class="tab" data-w="1" onclick="setWindow('1', this)">Today</button>
     <button class="tab" data-w="7" onclick="setWindow('7', this)">7 days</button>
-    <button class="tab" data-w="30" onclick="setWindow('30', this)">30 days</button>
-    <button class="tab active" data-w="all" onclick="setWindow('all', this)">All time</button>
+    <button class="tab active" data-w="30" onclick="setWindow('30', this)">30 days</button>
   </div>
   <input type="date" id="daypick" title="see one specific day"
          onchange="setWindow('day', this)">
   <button id="quizbtn" onclick="startQuiz()">💞 Find my soul country</button>
 </div>
+
+<div id="paywallbar"></div>
 
 <div id="mapview">
   <div id="eventlist"></div>
@@ -210,6 +249,7 @@
 </div>
 
 <div id="quiz"><div id="qcard"></div></div>
+<div id="authmodal"><div id="authcard"></div></div>
 <div id="grid"></div>
 
 <div id="overlay" onclick="closeDrawer()"></div>
@@ -224,7 +264,8 @@
 <script>
 const TONE_COLOR = {positive: 'var(--pos)', negative: 'var(--neg)', neutral: 'var(--neu)'};
 let DATA = [];
-let WINDOW = {since: null, until: null};
+// default view matches the active "30 days" tab (last 30 days, inclusive of today)
+let WINDOW = {since: new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10), until: null};
 
 function isoDay(d) { return d.toISOString().slice(0, 10); }
 function windowQS() {
@@ -304,6 +345,7 @@ async function load() {
     fetch('/api/stats').then(r => r.json()),
   ]);
   DATA = ov.countries;
+  renderBanner(ov.access);
   const sched = st.scheduler.running ? 'scraping now…'
     : `next scrape ≤${st.scheduler.interval_min} min`;
   document.getElementById('stats').textContent =
@@ -342,6 +384,246 @@ document.getElementById('search').addEventListener('input', render);
 document.getElementById('sort').addEventListener('change', render);
 load();
 setInterval(load, 90000);
+
+/* ---------- Accounts (magic-link) + paywall banner ---------- */
+let AUTH = null;
+
+(function handleAuthRedirect() {
+  const p = new URLSearchParams(location.search);
+  if (!p.get('auth')) return;
+  history.replaceState({}, '', location.pathname);
+  if (p.get('auth') === 'invalid')
+    alert('That sign-in link was invalid or expired. Please request a new one.');
+})();
+
+async function loadAuth() {
+  try { AUTH = await fetch('/api/auth/me').then(r => r.json()); }
+  catch { AUTH = {logged_in: false}; }
+  renderAuthBox();
+}
+const LANGUAGES = {
+  en: 'English', ja: '日本語 (Japanese)', zh: '中文 (Chinese)', es: 'Español (Spanish)',
+  fr: 'Français (French)', de: 'Deutsch (German)', ko: '한국어 (Korean)',
+  pt: 'Português', ar: 'العربية (Arabic)', ru: 'Русский (Russian)',
+  hi: 'हिन्दी (Hindi)', it: 'Italiano',
+};
+
+function renderAuthBox() {
+  const box = document.getElementById('authbox');
+  if (!box || !AUTH) return;
+  if (AUTH.logged_in) {
+    const tag = AUTH.is_paid ? ' · ★ member' : '';
+    box.innerHTML = `<button class="authlink" onclick="openAccount()"
+        title="account settings">${esc(AUTH.email)}${tag} ▾</button>`;
+  } else {
+    box.innerHTML = `<button class="authlink" onclick="openAuth('signup')">Sign up</button>
+      <button class="authlink" onclick="openAuth('signin')">Sign in</button>`;
+  }
+}
+function openAuth(mode) {
+  mode = mode || 'signin';
+  document.getElementById('authmodal').classList.add('open');
+  const card = document.getElementById('authcard');
+  if (mode === 'signup') {
+    card.innerHTML = `
+      <h2>Create your account</h2>
+      <p class="sub">Enter your email and we'll send a link to confirm it and set up your
+        account — you can add a password afterward.</p>
+      <input id="authemail" type="email" placeholder="you@example.com" autocomplete="email"
+             onkeydown="if(event.key==='Enter')sendLink('signup')">
+      <div class="qnav" style="margin-top:12px">
+        <button onclick="closeAuth()">cancel</button>
+        <button class="primary" onclick="sendLink('signup')">Send sign-up link</button>
+      </div>
+      <div id="authmsg" class="authmsg"></div>
+      <div class="acctsec" style="margin-top:14px">
+        <span class="sub">Already have an account? </span>
+        <button class="linkbtn" onclick="openAuth('signin')">Sign in</button>
+      </div>`;
+  } else {
+    card.innerHTML = `
+      <h2>Sign in</h2>
+      <p class="sub">Use your password, or get a one-time link by email.</p>
+      <input id="authemail" type="email" placeholder="you@example.com" autocomplete="username"
+             onkeydown="if(event.key==='Enter')signIn()">
+      <input id="authpw" class="authinput" type="password" autocomplete="current-password"
+             placeholder="password (leave blank to get an email link)"
+             onkeydown="if(event.key==='Enter')signIn()">
+      <div class="qnav" style="margin-top:12px">
+        <button onclick="closeAuth()">cancel</button>
+        <button class="primary" onclick="signIn()">Sign in</button>
+      </div>
+      <div id="authmsg" class="authmsg"></div>
+      <div class="acctsec" style="margin-top:14px;display:flex;justify-content:space-between;
+           gap:10px;flex-wrap:wrap">
+        <button class="linkbtn" onclick="forgotPassword()">Forgot password?</button>
+        <span><span class="sub">New here? </span><button class="linkbtn"
+          onclick="openAuth('signup')">Create an account</button></span>
+      </div>`;
+  }
+  setTimeout(() => { const e = document.getElementById('authemail'); if (e) e.focus(); }, 50);
+}
+function signIn() {
+  const pw = (document.getElementById('authpw').value || '');
+  if (pw) return passwordLogin();
+  return sendLink('signin');
+}
+function forgotPassword() {
+  const email = (document.getElementById('authemail').value || '').trim();
+  const msg = document.getElementById('authmsg');
+  if (!email) {
+    if (msg) { msg.className = 'authmsg err'; msg.textContent = 'Enter your email above first.'; }
+    return;
+  }
+  sendLink('reset');
+}
+async function passwordLogin() {
+  const email = (document.getElementById('authemail').value || '').trim();
+  const password = document.getElementById('authpw').value || '';
+  const msg = document.getElementById('authmsg');
+  if (!email) { msg.className = 'authmsg err'; msg.textContent = 'Enter your email.'; return; }
+  const r = await fetch('/api/auth/login', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({email, password}),
+  });
+  if (r.ok) { location.reload(); return; }
+  msg.className = 'authmsg err';
+  msg.innerHTML = r.status === 401
+    ? `Wrong email or password. <button class="linkbtn" onclick="forgotPassword()">Forgot password?</button>`
+      + ` · <button class="linkbtn" onclick="openAuth('signup')">Create an account</button>`
+    : 'Something went wrong — try again.';
+}
+function closeAuth() { document.getElementById('authmodal').classList.remove('open'); }
+
+function langOptions(sel) {
+  return Object.entries(LANGUAGES).map(([code, label]) =>
+    `<option value="${code}" ${code === sel ? 'selected' : ''}>${esc(label)}</option>`).join('');
+}
+function openAccount() {
+  document.getElementById('authmodal').classList.add('open');
+  const tag = AUTH.is_paid ? ' · ★ member' : '';
+  const lang = AUTH.preferred_lang || 'en';
+  document.getElementById('authcard').innerHTML = `
+    <h2>Your account</h2>
+    <p class="sub">${esc(AUTH.email)}${tag}</p>
+
+    <div class="acctsec">
+      <h3>${AUTH.has_password ? 'Change password' : 'Set a password'}</h3>
+      <p class="sub">${AUTH.has_password
+        ? 'Update the password you use to sign in.'
+        : 'Set a password so you can sign in without a magic link next time.'}</p>
+      <input id="acc-pw" class="authinput" type="password" autocomplete="new-password"
+             placeholder="new password (min 8 characters)">
+      <input id="acc-pw2" class="authinput" type="password" autocomplete="new-password"
+             placeholder="confirm new password"
+             onkeydown="if(event.key==='Enter')savePassword()">
+      <button class="authlink" onclick="savePassword()">Save password</button>
+      <div id="acc-pw-msg" class="authmsg"></div>
+    </div>
+
+    <div class="acctsec">
+      <h3>Language</h3>
+      <p class="sub">Choose the language you'd like headlines in.</p>
+      <select id="acc-lang" class="authinput" onchange="saveLanguage()">${langOptions(lang)}</select>
+      <div id="acc-lang-msg" class="authmsg">${lang === 'en' ? ''
+        : 'Only English is available right now — we\'ll show ' + esc(LANGUAGES[lang])
+          + ' as soon as translations are ready.'}</div>
+    </div>
+
+    <div class="qnav acctsec" style="margin-top:14px">
+      <button onclick="closeAuth()">Close</button>
+      <button class="primary" onclick="logout()">Sign out</button>
+    </div>`;
+}
+async function savePassword() {
+  const pw = document.getElementById('acc-pw').value || '';
+  const pw2 = document.getElementById('acc-pw2').value || '';
+  const msg = document.getElementById('acc-pw-msg');
+  if (pw.length < 8) { msg.className = 'authmsg err'; msg.textContent = 'At least 8 characters.'; return; }
+  if (pw !== pw2) { msg.className = 'authmsg err'; msg.textContent = 'Passwords don\'t match.'; return; }
+  const r = await fetch('/api/auth/set-password', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({password: pw}),
+  });
+  if (r.ok) {
+    AUTH.has_password = true;
+    msg.className = 'authmsg ok'; msg.textContent = 'Password saved — you can now log in with it.';
+    document.getElementById('acc-pw').value = document.getElementById('acc-pw2').value = '';
+  } else {
+    const d = await r.json().catch(() => ({}));
+    msg.className = 'authmsg err'; msg.textContent = d.detail || 'Could not save password.';
+  }
+}
+async function saveLanguage() {
+  const lang = document.getElementById('acc-lang').value;
+  const msg = document.getElementById('acc-lang-msg');
+  const r = await fetch('/api/auth/set-language', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({lang}),
+  });
+  if (r.ok) {
+    AUTH.preferred_lang = lang;
+    msg.className = 'authmsg';
+    msg.innerHTML = lang === 'en' ? '<span class="ok">Saved.</span>'
+      : 'Saved. Only English is available right now — we\'ll show '
+        + esc(LANGUAGES[lang]) + ' as soon as translations are ready.';
+  } else {
+    msg.className = 'authmsg err'; msg.textContent = 'Could not save language.';
+  }
+}
+async function sendLink(purpose) {
+  purpose = purpose || 'auto';
+  const email = (document.getElementById('authemail').value || '').trim();
+  if (!email) {
+    const m = document.getElementById('authmsg');
+    if (m) { m.className = 'authmsg err'; m.textContent = 'Enter your email.'; }
+    return;
+  }
+  const card = document.getElementById('authcard');
+  card.innerHTML = '<h2>Sending…</h2>';
+  let d;
+  try {
+    d = await fetch('/api/auth/request-link', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({email, purpose}),
+    }).then(r => r.ok ? r.json() : Promise.reject());
+  } catch {
+    card.innerHTML = `<h2>Hmm</h2><p class="sub">Check the email address and try again.</p>
+      <div class="qnav"><button class="primary" onclick="openAuth()">Back</button></div>`;
+    return;
+  }
+  if (d.dev_magic_link) {
+    card.innerHTML = `<h2>Dev mode</h2>
+      <p class="sub">Email isn't configured, so here's your link (local testing only):</p>
+      <a class="authlink" href="${d.dev_magic_link}">Click to continue →</a>`;
+  } else {
+    const body = purpose === 'signup'
+      ? `We sent a link to <b>${esc(email)}</b> to confirm your address and finish creating your account.`
+      : purpose === 'reset'
+      ? `We sent a link to <b>${esc(email)}</b>. Open it to sign in, then set a new password from your account menu.`
+      : `We sent a sign-in link to <b>${esc(email)}</b>. It expires shortly. New here? It’ll create your account.`;
+    card.innerHTML = `<h2>Check your email ✉️</h2><p class="sub">${body}</p>
+      <div class="qnav"><button class="primary" onclick="closeAuth()">Done</button></div>`;
+  }
+}
+async function logout() {
+  await fetch('/api/auth/logout', {method: 'POST'});
+  location.reload();
+}
+function renderBanner(access) {
+  const bar = document.getElementById('paywallbar');
+  if (!bar) return;
+  if (access && access.clamped) {
+    const cta = access.logged_in ? 'Subscribe to' : 'Sign in and subscribe to';
+    bar.innerHTML = `<span>🔒 Showing the last ${access.free_window_days} days. `
+      + `${cta} unlock the full archive.</span>`
+      + (access.logged_in ? '' : `<button class="authlink" onclick="openAuth()">Sign in</button>`);
+    bar.classList.add('open');
+  } else {
+    bar.classList.remove('open');
+  }
+}
+loadAuth();
 
 /* ---------- Find-my-country quiz ---------- */
 const QUIZ = [

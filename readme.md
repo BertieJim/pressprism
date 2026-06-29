@@ -1,4 +1,4 @@
-# World Headlines
+# Press Prism
 
 Countries' mainstream media often tell very different stories about each other, and it's hard to judge what's true. This project continuously collects the headlines from mainstream media of every country — so you can compare them side by side, in English, with unfamiliar people and organizations explained, and see at a glance what each country cares about right now.
 
@@ -15,7 +15,7 @@ Countries' mainstream media often tell very different stories about each other, 
 4. **Store** — everything goes into SQLite (`data/headlines.db`): headlines with all aspects, per-country "pulse" summaries, a scrape log, and a `seen` table of every candidate ever scraped.
 5. **Serve** — a FastAPI server re-scrapes all outlets every 20 minutes (configurable) and serves a front page of country cards: pulse summary ("what this country cares about right now"), theme tags, tone bar, dominant frames; click a country for its full headlines.
 6. **World events map** 🗺️ — headlines from different countries reporting the same story are clustered into umbrella *events* ("2026 FIFA World Cup", "US-Iran nuclear deal talks"; opposite opinion-waves are kept as separate events). The map view ranks events by coverage — most reported on top — and tapping one lights up every country covering it, colored by the tone of that country's coverage (who cheers, who scowls). A mode switch repaints the map as a choropleth of any value axis, so you can see the countries' values directly.
-7. **History** 🕰️ — everything is timestamped, and the whole UI (country cards, events, map, drill-downs) can be filtered to today, any single day, the last 7 days, 30 days, or all time. Country pulses are archived in `pulse_history` each time they refresh, so historical views show the pulse as it was then. All day boundaries are local time.
+7. **History** 🕰️ — everything is timestamped, and the whole UI (country cards, events, map, drill-downs) can be filtered to today, any single day, the last 7 days, or 30 days. Country pulses are archived in `pulse_history` each time they refresh, so historical views show the pulse as it was then. All day boundaries are local time.
 8. **Trends** 📈 — what they cared about, period by period: day-by-day, week-by-week, or month-by-month columns (whole world or one country), each listing the period's top events and categories with change badges — 🆕 new obsession, ▲ rising, ▼ fading vs the previous period. Click any event to open it on the map.
 9. **Find my soul country** 💞 — a just-for-fun quiz on the front page. Seven questions probe your news taste (favorite sections, storylines) and your **values** — is it OK to roast the leader? individual lives or collective glory? tradition or skyscrapers? — and match you against each country's media-projected value profile. Every country is scored by the LLM on five 0–10 value axes (critical voice, individualism, openness, tradition, optimism), judged from its actual headlines *and* its press-freedom reality, so state-mandated cheerfulness doesn't pass for optimism and freedom-lovers don't get matched to propaganda states. Matching itself is pure database math — zero LLM tokens per quiz.
 
@@ -54,6 +54,26 @@ uv run python -m headlines events
 ```
 
 Environment knobs: `SCRAPE_INTERVAL_MIN` (default 20), `PORT` (default 8400), `NO_SCHEDULER=1` (serve without background scraping). LLM resilience: `LLM_MAX_RETRIES` (default 5 — rounds, each trying every provider once), `LLM_BACKOFF_BASE` (default 2s), `LLM_BACKOFF_MAX` (default 60s) — transient failures (rate-limit/429 "engine overloaded", 5xx, timeouts) are retried with exponential backoff + jitter; auth/bad-request errors fail fast.
+
+## Accounts & paywall
+
+Sign-in is passwordless **magic-link**: enter an email, get a one-time link, receive a signed-cookie session (`wh_session`). No third-party auth dependency — tokens are HMAC-signed (stdlib).
+
+A **paywall** can gate the historical archive: free callers see the last `FREE_WINDOW_DAYS` (default 7), paid users see all of it. Enforcement is server-side — every data route clamps its time window — so it can't be bypassed from the browser.
+
+- `PAYWALL_ENABLED` — default **off** (the whole site is free). Set `1` to turn the archive paywall on.
+- `FREE_WINDOW_DAYS` (default 7) — how much recent history free callers get.
+- `BASE_URL` (default `http://127.0.0.1:8400`) — used to build magic links; set to your domain in prod.
+- `SESSION_SECRET` — signing key. If unset, a random one is generated and persisted to `data/.session_secret` (gitignored).
+- `SESSION_TTL_DAYS` (default 30), `MAGIC_LINK_TTL_MIN` (default 30), `SESSION_COOKIE` (default `wh_session`), `COOKIE_SECURE` (set `1` behind HTTPS).
+- Email delivery (optional): `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SMTP_STARTTLS` (default on). If no `SMTP_HOST` is set, the magic link is logged server-side and returned in the API response (`AUTH_DEV_MODE`, auto-on without SMTP) so the flow is testable before email is wired — **turn this off in production.**
+
+Subscriptions are stored on the `users` table (`is_subscribed`). Stripe is not wired yet; flip a test user manually:
+
+```sh
+uv run python -m headlines sub you@example.com            # grant
+uv run python -m headlines sub you@example.com --revoke    # revoke
+```
 
 ## Data model (SQLite)
 

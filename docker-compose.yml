@@ -1,0 +1,37 @@
+# World Headlines app — joins the shared gateway-net so the gateway nginx can
+# reach it as http://pressprism-app:8400. No published ports (edge-only access).
+services:
+  app:
+    build: .
+    image: pressprism-app
+    container_name: pressprism-app
+    restart: unless-stopped
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8400"
+      BASE_URL: https://pressprism.com
+      COOKIE_SECURE: "1"        # cookies only over HTTPS
+      PAYWALL_ENABLED: "0"      # free for now — flip to 1 to gate the archive
+      AUTH_DEV_MODE: "0"        # never leak magic links on a public host
+      # Email: no SMTP here, so the app uses the Resend HTTP API (key from the
+      # baked resend.api file). Must be a verified-domain sender, else it falls
+      # back to onboarding@resend.dev (delivers to the account owner only).
+      RESEND_FROM: "Press Prism <login@pressprism.com>"
+      FASTEMBED_CACHE: /app/data/fastembed
+      SCRAPE_INTERVAL_MIN: "20"
+    volumes:
+      - ./data:/app/data            # SQLite DB + session secret + model cache
+      - ./keeees.ke:/app/keeees.ke:ro  # LLM API keys
+    networks:
+      gateway-net:
+        aliases:
+          - pressprism-app
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  gateway-net:
+    external: true

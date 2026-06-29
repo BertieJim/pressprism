@@ -8,18 +8,19 @@ import threading
 import time
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import db
+from . import auth, db
 from .incremental import run_cycle
 
 STATIC_DIR = Path(__file__).parent / "static"
 SCRAPE_INTERVAL_MIN = float(os.environ.get("SCRAPE_INTERVAL_MIN", "20"))
 
-app = FastAPI(title="World Headlines")
+app = FastAPI(title="Press Prism")
+app.include_router(auth.router)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 _scheduler_state = {"last_cycle": None, "running": False, "new_last_cycle": 0}
 
@@ -60,7 +61,9 @@ def _window_sql(since, until):
 
 
 @app.get("/api/overview")
-def overview(since: str = None, until: str = None):
+def overview(since: str = None, until: str = None,
+             user: dict = Depends(auth.current_user)):
+    since, until, clamped = auth.clamp_window(since, until, auth.user_is_paid(user))
     conn = db.connect()
     where, params = _window_sql(since, until)
     countries = {}
@@ -113,11 +116,14 @@ def overview(since: str = None, until: str = None):
     return {
         "countries": sorted(countries.values(), key=lambda c: c["country"]),
         "scheduler": {**_scheduler_state, "interval_min": SCRAPE_INTERVAL_MIN},
+        "access": auth.access_dict(user, clamped),
     }
 
 
 @app.get("/api/country/{code}")
-def country(code: str, limit: int = 100, since: str = None, until: str = None):
+def country(code: str, limit: int = 100, since: str = None, until: str = None,
+            user: dict = Depends(auth.current_user)):
+    since, until, _ = auth.clamp_window(since, until, auth.user_is_paid(user))
     conn = db.connect()
     where, params = _window_sql(since, until)
     rows = [dict(r) for r in conn.execute(f"""
@@ -230,13 +236,17 @@ def match(answers: MatchAnswers):
 
 
 @app.get("/api/events")
-def events(limit: int = 40, since: str = None, until: str = None):
+def events(limit: int = 40, since: str = None, until: str = None,
+           user: dict = Depends(auth.current_user)):
+    since, until, _ = auth.clamp_window(since, until, auth.user_is_paid(user))
     from .events import event_overview
     return {"events": event_overview(limit=limit, since=since, until=until)}
 
 
 @app.get("/api/event/{event_id}")
-def event(event_id: int, since: str = None, until: str = None):
+def event(event_id: int, since: str = None, until: str = None,
+          user: dict = Depends(auth.current_user)):
+    since, until, _ = auth.clamp_window(since, until, auth.user_is_paid(user))
     from .events import event_detail
     detail = event_detail(event_id, since=since, until=until)
     if not detail:
@@ -260,7 +270,8 @@ _TREND_FMT = {"day": "%Y-%m-%d", "week": "%Y-W%W", "month": "%Y-%m"}
 
 
 @app.get("/api/trends")
-def trends(unit: str = "day", code: str = None, periods: int = 12):
+def trends(unit: str = "day", code: str = None, periods: int = 12,
+           user: dict = Depends(auth.current_user)):
     """What the world (or one country) cared about, per period, with
     change badges vs the previous period."""
     fmt = _TREND_FMT.get(unit)
@@ -270,25 +281,31 @@ def trends(unit: str = "day", code: str = None, periods: int = 12):
     code_sql = " AND h.code = ?" if code else ""
     code_params = [code.upper()] if code else []
 
+    # Paywall: free callers see only the free window of history.
+    floor_sql, floor_params = "", []
+    if auth.PAYWALL_ENABLED and not auth.user_is_paid(user):
+        floor_sql = " AND h.first_seen >= ?"
+        floor_params = [db.local_day_to_utc(auth.free_floor_day())]
+
     period_rows = conn.execute(f"""
         SELECT strftime('{fmt}', h.first_seen, 'localtime') AS p, COUNT(*) AS n
-        FROM headlines h WHERE 1=1 {code_sql}
+        FROM headlines h WHERE 1=1 {code_sql}{floor_sql}
         GROUP BY p ORDER BY p DESC LIMIT ?
-    """, code_params + [periods]).fetchall()
+    """, code_params + floor_params + [periods]).fetchall()
 
     out = []
     for pr in period_rows:
         events = [dict(r) for r in conn.execute(f"""
             SELECT e.id, e.title, COUNT(*) AS n, COUNT(DISTINCT h.code) AS countries
             FROM headlines h JOIN events e ON e.id = h.event_id
-            WHERE strftime('{fmt}', h.first_seen, 'localtime') = ? {code_sql}
+            WHERE strftime('{fmt}', h.first_seen, 'localtime') = ? {code_sql}{floor_sql}
             GROUP BY e.id ORDER BY n DESC LIMIT 10
-        """, [pr["p"]] + code_params)]
+        """, [pr["p"]] + code_params + floor_params)]
         categories = [[r["category"], r["n"]] for r in conn.execute(f"""
             SELECT h.category, COUNT(*) AS n FROM headlines h
-            WHERE strftime('{fmt}', h.first_seen, 'localtime') = ? AND h.category IS NOT NULL {code_sql}
+            WHERE strftime('{fmt}', h.first_seen, 'localtime') = ? AND h.category IS NOT NULL {code_sql}{floor_sql}
             GROUP BY h.category ORDER BY n DESC LIMIT 5
-        """, [pr["p"]] + code_params)]
+        """, [pr["p"]] + code_params + floor_params)]
         out.append({"period": pr["p"], "headlines": pr["n"],
                     "events": events, "categories": categories})
 
@@ -311,7 +328,7 @@ def trends(unit: str = "day", code: str = None, periods: int = 12):
                 e["change"] = "down"
             else:
                 e["change"] = "same"
-    return {"unit": unit, "code": code, "periods": out}
+    return {"unit": unit, "code": code, "periods": out, "clamped": bool(floor_sql)}
 
 
 @app.get("/api/stats")
@@ -330,7 +347,8 @@ def stats():
 
 def main():
     import uvicorn
-    uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("PORT", "8400")))
+    uvicorn.run(app, host=os.environ.get("HOST", "127.0.0.1"),
+                port=int(os.environ.get("PORT", "8400")))
 
 
 if __name__ == "__main__":

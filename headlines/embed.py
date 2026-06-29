@@ -2,6 +2,8 @@
 for event clustering. The LLM is only consulted where vectors are unsure.
 """
 
+import os
+
 import numpy as np
 
 _model = None
@@ -12,7 +14,10 @@ def _get_model():
     global _model
     if _model is None:
         from fastembed import TextEmbedding
-        _model = TextEmbedding("BAAI/bge-small-en-v1.5")
+        # FASTEMBED_CACHE lets the model live on a persistent volume in prod
+        # so it isn't re-downloaded on every container rebuild.
+        _model = TextEmbedding("BAAI/bge-small-en-v1.5",
+                               cache_dir=os.environ.get("FASTEMBED_CACHE") or None)
     return _model
 
 
