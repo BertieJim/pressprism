@@ -150,6 +150,16 @@ def connect() -> sqlite3.Connection:
                 # ISO code; content language the user wants (default English)
                 conn.execute("ALTER TABLE users ADD COLUMN preferred_lang TEXT")
                 conn.commit()
+            if "trend_scopes" not in ucols:
+                # JSON array of the user's saved Trends comparison scopes, in
+                # display order ('' = whole world, else 2-letter country code)
+                conn.execute("ALTER TABLE users ADD COLUMN trend_scopes TEXT")
+                conn.commit()
+            if "favorite_countries" not in ucols:
+                # JSON array of the user's favourited country codes (pinned to
+                # the front of the countries grid)
+                conn.execute("ALTER TABLE users ADD COLUMN favorite_countries TEXT")
+                conn.commit()
         _local.conn = conn
     return conn
 
@@ -298,6 +308,22 @@ def set_preferred_lang(uid: int, lang: str):
     with _lock:
         conn.execute("UPDATE users SET preferred_lang = ? WHERE id = ?",
                      (lang, uid))
+        conn.commit()
+
+
+def set_trend_scopes(uid: int, scopes_json: str):
+    conn = connect()
+    with _lock:
+        conn.execute("UPDATE users SET trend_scopes = ? WHERE id = ?",
+                     (scopes_json, uid))
+        conn.commit()
+
+
+def set_favorite_countries(uid: int, favorites_json: str):
+    conn = connect()
+    with _lock:
+        conn.execute("UPDATE users SET favorite_countries = ? WHERE id = ?",
+                     (favorites_json, uid))
         conn.commit()
 
 

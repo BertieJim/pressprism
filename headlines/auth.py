@@ -185,12 +185,26 @@ def clamp_window(since, until, is_paid):
 
 
 def access_dict(user, clamped=False) -> dict:
+    trend_scopes = None
+    if user and user.get("trend_scopes"):
+        try:
+            trend_scopes = json.loads(user["trend_scopes"])
+        except Exception:  # noqa: BLE001 — bad/legacy value = treat as unset
+            trend_scopes = None
+    favorites = []
+    if user and user.get("favorite_countries"):
+        try:
+            favorites = json.loads(user["favorite_countries"]) or []
+        except Exception:  # noqa: BLE001 — bad/legacy value = empty
+            favorites = []
     return {
         "logged_in": bool(user),
         "email": user["email"] if user else None,
         "is_paid": user_is_paid(user),
         "has_password": bool(user and user.get("password_hash")),
         "preferred_lang": (user.get("preferred_lang") if user else None) or "en",
+        "trend_scopes": trend_scopes,
+        "favorites": favorites,
         "paywall_enabled": PAYWALL_ENABLED,
         "free_window_days": FREE_WINDOW_DAYS,
         "clamped": clamped,
@@ -305,6 +319,19 @@ class LangReq(BaseModel):
     lang: str
 
 
+class TrendScopesReq(BaseModel):
+    scopes: list   # ordered scopes: '' = whole world, else 2-letter country code
+
+
+class FavoritesReq(BaseModel):
+    favorites: list   # country codes to pin to the front of the grid
+
+
+MAX_TREND_SCOPES = 25
+MAX_FAVORITES = 200
+_SCOPE_CODE_RE = re.compile(r"^[A-Z]{2}$")
+
+
 def _set_cookie(resp, token: str):
     resp.set_cookie(COOKIE_NAME, token, max_age=SESSION_TTL, httponly=True,
                     samesite="lax", secure=COOKIE_SECURE, path="/")
@@ -416,3 +443,39 @@ def set_language(req: LangReq, request: Request):
         raise HTTPException(400, "unsupported language")
     db.set_preferred_lang(user["id"], lang)
     return {"ok": True, "preferred_lang": lang}
+
+
+@router.post("/set-trend-scopes")
+def set_trend_scopes(req: TrendScopesReq, request: Request):
+    """Persist the user's Trends comparison list (order preserved). Each entry
+    is '' (whole world) or a 2-letter country code; anything else is dropped."""
+    user = current_user(request)
+    if not user:
+        raise HTTPException(401, "sign in first")
+    clean = []
+    for s in (req.scopes or [])[:MAX_TREND_SCOPES]:
+        if not isinstance(s, str):
+            continue
+        s = s.strip().upper()
+        if (s == "" or _SCOPE_CODE_RE.match(s)) and s not in clean:
+            clean.append(s)
+    db.set_trend_scopes(user["id"], json.dumps(clean))
+    return {"ok": True, "trend_scopes": clean}
+
+
+@router.post("/set-favorites")
+def set_favorites(req: FavoritesReq, request: Request):
+    """Persist the user's favourited countries (pinned to the front of the grid).
+    Each entry must be a 2-letter country code; anything else is dropped."""
+    user = current_user(request)
+    if not user:
+        raise HTTPException(401, "sign in first")
+    clean = []
+    for s in (req.favorites or [])[:MAX_FAVORITES]:
+        if not isinstance(s, str):
+            continue
+        s = s.strip().upper()
+        if _SCOPE_CODE_RE.match(s) and s not in clean:
+            clean.append(s)
+    db.set_favorite_countries(user["id"], json.dumps(clean))
+    return {"ok": True, "favorites": clean}

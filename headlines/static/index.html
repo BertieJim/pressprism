@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Press Prism — the world's news, refracted by every newsroom</title>
+<title>Press Prism: World Headlines</title>
 <link rel="icon" type="image/svg+xml" href="/static/logo.svg">
 <style>
   :root {
@@ -33,6 +33,10 @@
   .card:hover { border-color: var(--accent); }
   .card h2 { margin: 0 0 6px; font-size: 16px; display: flex; align-items: center; gap: 8px; }
   .card h2 .n { margin-left: auto; color: var(--dim); font-size: 12px; font-weight: normal; }
+  .fav { background: none; border: none; cursor: pointer; font-size: 17px; line-height: 1;
+    color: var(--dim); padding: 0 1px; flex-shrink: 0; transition: color .15s, transform .1s; }
+  .fav:hover { color: #f5c451; transform: scale(1.2); }
+  .fav.on { color: #f5c451; }
   .pulse { color: var(--text); font-size: 13.5px; margin: 4px 0 8px; min-height: 20px; }
   .pulse.empty { color: var(--dim); font-style: italic; }
   .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 9px; }
@@ -95,6 +99,9 @@
   .tab { border: none; background: none; color: var(--dim); padding: 6px 14px;
          border-radius: 6px; font-size: 14px; cursor: pointer; }
   .tab.active { background: var(--panel2); color: var(--text); }
+  #timetabs .tab { display: flex; flex-direction: column; align-items: center;
+         justify-content: center; padding: 3px 14px; line-height: 1; }
+  #timetabs .tsub { font-size: 9.5px; margin-top: 2px; letter-spacing: .03em; opacity: .65; }
   #mapview { display: none; padding: 0 28px 40px; gap: 16px;
              grid-template-columns: minmax(280px, 380px) 1fr; }
   #mapview.open { display: grid; }
@@ -127,10 +134,18 @@
   #trendview { display: none; padding: 0 28px 40px; }
   #trendview.open { display: block; }
   #trendctl { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
-  #trendcountry { background: var(--panel); color: var(--text); border: 1px solid var(--line);
-                  border-radius: 8px; padding: 8px 12px; font-size: 14px; }
-  #trendcols { display: flex; gap: 14px; overflow-x: auto; align-items: flex-start;
-               padding-bottom: 10px; }
+  #trendpick { background: var(--panel); color: var(--text); border: 1px solid var(--line);
+                  border-radius: 8px; padding: 8px 12px; font-size: 14px; color-scheme: dark; }
+  #trendscopes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .tscope { display: inline-flex; align-items: center; gap: 4px; background: var(--panel2);
+            border: 1px solid var(--line); border-radius: 999px; padding: 4px 5px 4px 12px; font-size: 13px; }
+  .tscope-x { background: none; border: none; color: var(--dim); cursor: pointer; font-size: 13px;
+              line-height: 1; padding: 1px 6px; border-radius: 50%; }
+  .tscope-x:hover { color: var(--text); background: var(--line); }
+  #trendcols { display: flex; flex-direction: column; gap: 26px; }
+  .tgroup-h { font-size: 15px; font-weight: 600; color: var(--text); margin-bottom: 10px;
+              display: flex; align-items: center; gap: 8px; }
+  .trow { display: flex; gap: 14px; overflow-x: auto; align-items: flex-start; padding-bottom: 10px; }
   .tcol { min-width: 290px; max-width: 320px; background: var(--panel);
           border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px;
           flex-shrink: 0; }
@@ -149,6 +164,7 @@
   .tnote { color: var(--dim); font-size: 13px; font-style: italic; padding: 30px 0; }
   /* accounts + paywall */
   #authbox { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .authnote { color: var(--dim); font-size: 13px; }
   .authlink { background: var(--panel); border: 1px solid var(--line); color: var(--text);
     border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer;
     text-decoration: none; display: inline-block; }
@@ -181,7 +197,7 @@
   <div class="brand">
     <img class="logo" src="/static/logo.svg" alt="Press Prism logo">
     <div>
-      <h1>Press Prism</h1>
+      <h1>Press Prism: World Headlines</h1>
       <div class="tagline">The same news, refracted through every nation's newsroom</div>
     </div>
   </div>
@@ -204,8 +220,8 @@
   </select>
   <div class="tabs" id="timetabs">
     <button class="tab" data-w="1" onclick="setWindow('1', this)">Today</button>
-    <button class="tab" data-w="7" onclick="setWindow('7', this)">7 days</button>
-    <button class="tab active" data-w="30" onclick="setWindow('30', this)">30 days</button>
+    <button class="tab" data-w="7" onclick="setWindow('7', this)"><span>7 days</span><span class="tsub">headlines</span></button>
+    <button class="tab active" data-w="30" onclick="setWindow('30', this)"><span>30 days</span><span class="tsub">headlines</span></button>
   </div>
   <input type="date" id="daypick" title="see one specific day"
          onchange="setWindow('day', this)">
@@ -241,9 +257,10 @@
       <button class="tab" data-u="week" onclick="setTrendUnit('week', this)">Week by week</button>
       <button class="tab" data-u="month" onclick="setTrendUnit('month', this)">Month by month</button>
     </div>
-    <select id="trendcountry" onchange="loadTrends()">
-      <option value="">🌍 Whole world</option>
+    <select id="trendpick" onchange="addTrendScope(this)">
+      <option value="__add" selected>+ Add to compare…</option>
     </select>
+    <div id="trendscopes"></div>
   </div>
   <div id="trendcols"></div>
 </div>
@@ -264,6 +281,22 @@
 <script>
 const TONE_COLOR = {positive: 'var(--pos)', negative: 'var(--neg)', neutral: 'var(--neu)'};
 let DATA = [];
+let FAVORITES = new Set();   // user's favourited country codes (account-backed)
+
+function saveFavorites() {
+  fetch('/api/auth/set-favorites', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({favorites: [...FAVORITES]}),
+  }).catch(() => {});   // best-effort; UI already reflects the change
+}
+function toggleFav(ev, code) {
+  ev.stopPropagation();                       // don't open the country drawer
+  if (!AUTH || !AUTH.logged_in) { openAuth('signin'); return; }  // sign in to favourite
+  if (FAVORITES.has(code)) FAVORITES.delete(code);
+  else FAVORITES.add(code);
+  saveFavorites();
+  render();                                   // re-sort: favourites move to the front
+}
 // default view matches the active "30 days" tab (last 30 days, inclusive of today)
 let WINDOW = {since: new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10), until: null};
 
@@ -312,8 +345,12 @@ function toneBar(t) {
 function card(c) {
   const themes = c.themes.map(t => `<span class="chip theme">${esc(t)}</span>`).join('');
   const frames = c.top_frames.map(([f, n]) => `<span class="chip">${esc(f)} ×${n}</span>`).join('');
+  const fav = FAVORITES.has(c.code);
   return `<div class="card" onclick="openDrawer('${c.code}')">
-    <h2>${flag(c.code)} ${esc(c.country)} <span class="n">${c.count} headlines</span></h2>
+    <h2>${flag(c.code)} ${esc(c.country)} <span class="n">${c.count} headlines</span>
+      <button class="fav ${fav ? 'on' : ''}" aria-pressed="${fav}"
+        title="${fav ? 'Remove from favourites' : 'Add to favourites'}"
+        onclick="toggleFav(event,'${c.code}')">${fav ? '★' : '☆'}</button></h2>
     <div class="pulse ${c.pulse ? '' : 'empty'}">${esc(c.pulse) || 'pulse pending…'}</div>
     <div class="chips">${themes}</div>
     ${toneBar(c.tones)}
@@ -335,7 +372,12 @@ function render() {
     latest: c => -(new Date(c.latest || 0)).getTime(),
     country: c => c.country,
   };
-  list.sort((a, b) => keys[sort](a) > keys[sort](b) ? 1 : -1);
+  list.sort((a, b) => {
+    const fa = FAVORITES.has(a.code), fb = FAVORITES.has(b.code);
+    if (fa !== fb) return fa ? -1 : 1;          // favourites pinned to the front
+    const ka = keys[sort](a), kb = keys[sort](b);
+    return ka > kb ? 1 : ka < kb ? -1 : 0;
+  });
   document.getElementById('grid').innerHTML = list.map(card).join('');
 }
 
@@ -400,6 +442,16 @@ async function loadAuth() {
   try { AUTH = await fetch('/api/auth/me').then(r => r.json()); }
   catch { AUTH = {logged_in: false}; }
   renderAuthBox();
+  // A signed-in account's saved Trends list is the source of truth.
+  if (AUTH.logged_in && Array.isArray(AUTH.trend_scopes)) {
+    TREND_SCOPES = AUTH.trend_scopes;
+    try { localStorage.setItem('pp_trend_scopes', JSON.stringify(TREND_SCOPES)); } catch {}
+    if (document.getElementById('trendview').classList.contains('open')) loadTrends();
+  }
+  if (AUTH.logged_in && Array.isArray(AUTH.favorites)) {
+    FAVORITES = new Set(AUTH.favorites);
+    if (DATA.length) render();   // show stars + pin favourites to the front
+  }
 }
 const LANGUAGES = {
   en: 'English', ja: '日本語 (Japanese)', zh: '中文 (Chinese)', es: 'Español (Spanish)',
@@ -416,8 +468,8 @@ function renderAuthBox() {
     box.innerHTML = `<button class="authlink" onclick="openAccount()"
         title="account settings">${esc(AUTH.email)}${tag} ▾</button>`;
   } else {
-    box.innerHTML = `<button class="authlink" onclick="openAuth('signup')">Sign up</button>
-      <button class="authlink" onclick="openAuth('signin')">Sign in</button>`;
+    box.innerHTML = `<button class="authlink" onclick="openAuth('signin')">Log in</button>
+      <span class="authnote">and get more out of it</span>`;
   }
 }
 function openAuth(mode) {
@@ -748,6 +800,23 @@ function switchView(v) {
 
 /* ---------- Trends: what they cared about, period by period ---------- */
 let TREND_UNIT = 'day';
+let TREND_SCOPES = ['']; // ordered scopes to compare; '' = whole world (default)
+// Restore locally first (instant, also covers signed-out visitors); a signed-in
+// account's saved list overrides this once /api/auth/me resolves (see loadAuth).
+try {
+  const saved = JSON.parse(localStorage.getItem('pp_trend_scopes') || 'null');
+  if (Array.isArray(saved)) TREND_SCOPES = saved;
+} catch {}
+
+function saveTrendScopes() {
+  try { localStorage.setItem('pp_trend_scopes', JSON.stringify(TREND_SCOPES)); } catch {}
+  if (AUTH && AUTH.logged_in) {
+    fetch('/api/auth/set-trend-scopes', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({scopes: TREND_SCOPES}),
+    }).catch(() => {});  // best-effort; localStorage already holds the value
+  }
+}
 const BADGES = {new: '🆕', up: '▲', down: '▼', same: ''};
 
 function setTrendUnit(u, el) {
@@ -767,9 +836,13 @@ function trendLabel(p) {
     {weekday: 'short', month: 'short', day: 'numeric'});
 }
 
-function fillTrendCountries() {
-  const sel = document.getElementById('trendcountry');
-  if (sel.options.length > 1 || !DATA.length) return;
+function fillTrendPicker() {
+  const sel = document.getElementById('trendpick');
+  if (sel.dataset.filled || !DATA.length) return;
+  sel.dataset.filled = '1';
+  const ww = document.createElement('option');
+  ww.value = ''; ww.textContent = '🌍 Whole world';
+  sel.appendChild(ww);
   for (const c of [...DATA].sort((a, b) => a.country > b.country ? 1 : -1)) {
     const o = document.createElement('option');
     o.value = c.code;
@@ -778,18 +851,40 @@ function fillTrendCountries() {
   }
 }
 
-async function loadTrends() {
-  fillTrendCountries();
-  const code = document.getElementById('trendcountry').value;
-  const cols = document.getElementById('trendcols');
-  cols.innerHTML = '<div class="tnote">crunching history…</div>';
-  const d = await fetch(`/api/trends?unit=${TREND_UNIT}${code ? '&code=' + code : ''}`)
-    .then(r => r.json());
-  if (!d.periods.length) {
-    cols.innerHTML = '<div class="tnote">no history for this selection yet</div>';
-    return;
-  }
-  cols.innerHTML = d.periods.map(p => `
+function scopeLabel(code) {
+  if (code === '') return '🌍 Whole world';
+  const c = DATA.find(x => x.code === code);
+  return `${flag(code)} ${esc(c ? c.country : code)}`;
+}
+
+function addTrendScope(sel) {
+  const v = sel.value;
+  sel.value = '__add';
+  if (v === '__add' || TREND_SCOPES.includes(v)) return;
+  TREND_SCOPES.push(v);   // selection order = display order
+  saveTrendScopes();
+  loadTrends();
+}
+
+function removeTrendScope(code) {
+  TREND_SCOPES = TREND_SCOPES.filter(s => s !== code);
+  saveTrendScopes();
+  loadTrends();
+}
+
+function renderTrendScopes() {
+  document.getElementById('trendscopes').innerHTML = TREND_SCOPES.map(code => `
+    <span class="tscope">${scopeLabel(code)}
+      <button class="tscope-x" onclick="removeTrendScope('${code}')"
+              title="remove ${scopeLabel(code).replace(/"/g, '')}">✕</button>
+    </span>`).join('');
+}
+
+function trendGroup(code, d) {
+  const head = `<div class="tgroup-h">${scopeLabel(code)}</div>`;
+  if (!d.periods.length)
+    return `<section class="tgroup">${head}<div class="tnote">no history for this selection yet</div></section>`;
+  const row = d.periods.map(p => `
     <div class="tcol">
       <h2>${trendLabel(p.period)} <span class="n">${p.headlines} headlines</span></h2>
       <div class="cats">${p.categories.map(([c, n]) => `${esc(c)} ${n}`).join(' · ') || '—'}</div>
@@ -800,6 +895,23 @@ async function loadTrends() {
           <span class="cnt">${e.n}${code ? '' : ' · ' + e.countries + '🌐'}</span>
         </div>`).join('') || '<div class="tnote">no shared events</div>'}
     </div>`).join('');
+  return `<section class="tgroup">${head}<div class="trow">${row}</div></section>`;
+}
+
+async function loadTrends() {
+  fillTrendPicker();
+  renderTrendScopes();
+  const cols = document.getElementById('trendcols');
+  if (!TREND_SCOPES.length) {
+    cols.innerHTML = '<div class="tnote">Pick a scope above to see its trends.</div>';
+    return;
+  }
+  cols.innerHTML = '<div class="tnote">crunching history…</div>';
+  // Fetch every scope in parallel but keep results in selection order.
+  const results = await Promise.all(TREND_SCOPES.map(code =>
+    fetch(`/api/trends?unit=${TREND_UNIT}${code ? '&code=' + code : ''}`)
+      .then(r => r.json()).then(d => [code, d])));
+  cols.innerHTML = results.map(([code, d]) => trendGroup(code, d)).join('');
 }
 
 async function gotoEvent(id) {
