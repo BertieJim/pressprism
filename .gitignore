@@ -14,6 +14,10 @@ keeees.ke
 *.ke
 resend.api
 *.api
+# Shared bearer token for the blocked-outlet relay -> /api/ingest.
+# Gitignored (secret) but intentionally NOT in .dockerignore, so it bakes into
+# the prod image like resend.api. Same value must exist on local and prod.
+ingest.token
 
 # Database (runtime data) — keep data/sources.json, ignore the live DB
 data/headlines.db

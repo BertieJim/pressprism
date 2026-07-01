@@ -9,6 +9,7 @@ Token-saving rules:
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from . import db
+from .blocklist import split_blocked
 from .llm import process_headlines, country_pulse
 from .pipeline import load_sources
 from .scraper import fetch_candidates
@@ -18,18 +19,17 @@ LLM_WORKERS = 6
 MAX_NEW_PER_OUTLET = 15
 
 
-def process_outlet(source, max_new=MAX_NEW_PER_OUTLET):
-    """Scrape one outlet, analyze only never-seen candidates, store results.
+def ingest_candidates(source, candidates, max_new=MAX_NEW_PER_OUTLET):
+    """Analyze and store never-seen candidates for one outlet.
+
+    This is everything after the fetch: dedupe against `seen`, LLM-analyze the
+    fresh ones, store them, and log the scrape. Shared by the local scrape
+    cycle (`process_outlet`) and the HTTP ingest endpoint, so an outlet scraped
+    remotely from a residential IP enters exactly like a locally-scraped one.
 
     Returns the number of new headlines accepted.
     """
     outlet, code = source["outlet"], source["code"]
-    try:
-        candidates = fetch_candidates(source["url"])
-    except Exception as e:  # noqa: BLE001 — per-site failures are logged, not fatal
-        db.log_scrape(outlet, code, error=str(e)[:300])
-        return 0
-
     fresh = db.filter_unseen(outlet, candidates)[:max_new]
     if not fresh:
         db.log_scrape(outlet, code, candidates=len(candidates), new_candidates=0)
@@ -47,12 +47,26 @@ def process_outlet(source, max_new=MAX_NEW_PER_OUTLET):
     accepted = 0
     for item in headlines:
         item.update(country=source["country"], code=code,
-                    outlet=outlet, url=source["url"])
+                    outlet=outlet, url=source.get("url"))
         if db.insert_headline(item):
             accepted += 1
     db.log_scrape(outlet, code, candidates=len(candidates),
                   new_candidates=len(fresh), accepted=accepted)
     return accepted
+
+
+def process_outlet(source, max_new=MAX_NEW_PER_OUTLET):
+    """Scrape one outlet, analyze only never-seen candidates, store results.
+
+    Returns the number of new headlines accepted.
+    """
+    outlet, code = source["outlet"], source["code"]
+    try:
+        candidates = fetch_candidates(source["url"])
+    except Exception as e:  # noqa: BLE001 — per-site failures are logged, not fatal
+        db.log_scrape(outlet, code, error=str(e)[:300])
+        return 0
+    return ingest_candidates(source, candidates, max_new=max_new)
 
 
 def refresh_pulse(code: str, country: str):
@@ -68,7 +82,12 @@ def refresh_pulse(code: str, country: str):
 def run_cycle(countries=None, on_progress=print):
     """One full pass over all sources. Cheap when nothing is new."""
     sources = load_sources(countries)
-    on_progress(f"cycle: scraping {len(sources)} outlets")
+    sources, blocked = split_blocked(sources)
+    msg = f"cycle: scraping {len(sources)} outlets"
+    if blocked:
+        msg += (f" (skipping {len(blocked)} IP-blocked, relayed via /api/ingest: "
+                f"{', '.join(s['outlet'] for s in blocked)})")
+    on_progress(msg)
 
     new_by_country = {}
     with ThreadPoolExecutor(max_workers=SCRAPE_WORKERS) as pool:

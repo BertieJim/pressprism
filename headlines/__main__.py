@@ -35,6 +35,14 @@ def main():
     sub.add_parser("serve", help="Run the web server + background scraper (port 8400).")
     sub.add_parser("events", help="Cluster all unassigned headlines into events.")
 
+    sub.add_parser("scrape-blocked",
+                   help="Residential-IP relay: scrape the IP-blocked outlets and "
+                        "POST raw candidates to the server's /api/ingest (no LLM/DB "
+                        "locally). Config: INGEST_URL, INGEST_TOKEN/ingest.token.")
+    sub.add_parser("blocked-report",
+                   help="Show server outlets at ~100%% error not yet in the "
+                        "blocklist (candidates to add to blocked_outlets.json).")
+
     p_sub = sub.add_parser("sub", help="Grant/revoke a test subscription for an "
                                        "email (manual; Stripe wiring comes later).")
     p_sub.add_argument("email")
@@ -67,6 +75,12 @@ def main():
         from .pipeline import run
         run(countries=args.country, outlets=args.outlet, limit=args.limit,
             max_headlines=args.max_headlines, merge_into=args.merge_into)
+    elif args.command == "scrape-blocked":
+        from .relay import scrape_blocked_and_post
+        scrape_blocked_and_post()
+    elif args.command == "blocked-report":
+        from .relay import report_block_candidates
+        report_block_candidates()
     else:
         parser.print_help()
 

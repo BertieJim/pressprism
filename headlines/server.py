@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import auth, db
+from . import auth, db, ingest
 from .incremental import run_cycle
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -21,6 +21,7 @@ SCRAPE_INTERVAL_MIN = float(os.environ.get("SCRAPE_INTERVAL_MIN", "20"))
 
 app = FastAPI(title="Press Prism")
 app.include_router(auth.router)
+app.include_router(ingest.router)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 _scheduler_state = {"last_cycle": None, "running": False, "new_last_cycle": 0}
 
