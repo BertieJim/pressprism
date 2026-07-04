@@ -173,6 +173,9 @@
     border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer;
     text-decoration: none; display: inline-block; }
   .authlink:hover { border-color: var(--accent); }
+  .authlink-cta { background: var(--accent); color: #08111d; border-color: var(--accent);
+    font-weight: 600; }
+  .authlink-cta:hover { background: #6db4ff; border-color: #6db4ff; }
   #paywallbar { margin: 0 28px 16px; padding: 10px 16px; border-radius: 10px;
     background: #1d2a3f; border: 1px solid #2c4a6e; font-size: 13.5px;
     display: none; gap: 12px; align-items: center; flex-wrap: wrap; }
@@ -482,8 +485,8 @@ function renderAuthBox() {
     box.innerHTML = `<button class="authlink" onclick="openAccount()"
         title="account settings">${esc(AUTH.email)}${tag} ▾</button>`;
   } else {
-    box.innerHTML = `<button class="authlink" onclick="openAuth('signin')">Log in</button>
-      <span class="authnote">and get more out of it</span>`;
+    box.innerHTML = `<button class="authlink authlink-cta" onclick="openAuth('signin')">Sign in</button>
+      <span class="authnote">for more</span>`;
   }
 }
 function openAuth(mode) {
