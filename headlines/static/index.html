@@ -180,6 +180,13 @@
     background: #1d2a3f; border: 1px solid #2c4a6e; font-size: 13.5px;
     display: none; gap: 12px; align-items: center; flex-wrap: wrap; }
   #paywallbar.open { display: flex; }
+  #signinnudge { margin: 0 28px 16px; padding: 8px 16px; border-radius: 10px;
+    background: var(--panel); border: 1px solid var(--line); font-size: 13px;
+    display: none; gap: 10px; align-items: center; justify-content: space-between; }
+  #signinnudge.open { display: flex; }
+  #signinnudge .nudgeclose { background: none; border: none; color: var(--dim);
+    cursor: pointer; font-size: 15px; padding: 0 2px; line-height: 1; }
+  #signinnudge .nudgeclose:hover { color: var(--text); }
   #authmodal { position: fixed; inset: 0; background: rgba(8,10,14,.92); display: none;
     align-items: center; justify-content: center; z-index: 30; }
   #authmodal.open { display: flex; }
@@ -236,6 +243,7 @@
 </div>
 
 <div id="paywallbar"></div>
+<div id="signinnudge"></div>
 
 <div id="mapview">
   <div id="eventlist"></div>
@@ -331,6 +339,7 @@ function setWindow(mode, el) {
   }
   load();
   if (MAP.ready) reloadMapData();
+  renderSigninNudge();
 }
 
 function flag(code) {
@@ -459,6 +468,7 @@ async function loadAuth() {
   try { AUTH = await fetch('/api/auth/me').then(r => r.json()); }
   catch { AUTH = {logged_in: false}; }
   renderAuthBox();
+  renderSigninNudge();
   // A signed-in account's saved Trends list is the source of truth.
   if (AUTH.logged_in && Array.isArray(AUTH.trend_scopes)) {
     TREND_SCOPES = AUTH.trend_scopes;
@@ -488,6 +498,27 @@ function renderAuthBox() {
     box.innerHTML = `<button class="authlink authlink-cta" onclick="openAuth('signin')">Sign in</button>
       <span class="authnote">for more</span>`;
   }
+}
+function renderSigninNudge() {
+  const bar = document.getElementById('signinnudge');
+  if (!bar || !AUTH) return;
+  const activeTab = document.querySelector('#timetabs .tab.active');
+  const mode = activeTab ? activeTab.dataset.w : null;
+  const dismissed = sessionStorage.getItem('pp_signin_nudge_dismissed') === '1';
+  if (!AUTH.logged_in && (mode === '7' || mode === '30') && !dismissed) {
+    bar.innerHTML = `<span>Sign in to keep this view and your favorites saved across visits.</span>
+      <span style="display:flex; align-items:center; gap:10px; flex-shrink:0;">
+        <button class="linkbtn" onclick="openAuth('signin')">Sign in</button>
+        <button class="nudgeclose" onclick="dismissSigninNudge()" title="Dismiss" aria-label="Dismiss">×</button>
+      </span>`;
+    bar.classList.add('open');
+  } else {
+    bar.classList.remove('open');
+  }
+}
+function dismissSigninNudge() {
+  sessionStorage.setItem('pp_signin_nudge_dismissed', '1');
+  renderSigninNudge();
 }
 function openAuth(mode) {
   mode = mode || 'signin';
