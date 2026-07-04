@@ -12,9 +12,10 @@ Config:
 
 import json
 import os
-import urllib.error
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
+
+from curl_cffi import requests
+from curl_cffi.requests.exceptions import HTTPError
 
 from .blocklist import load_blocked, source_key
 from .config import PROJECT_ROOT, SOURCES_FILE
@@ -50,17 +51,19 @@ def _blocked_sources() -> list:
 
 
 def _post(base: str, token: str, source: dict, candidates: list, urls: dict) -> dict:
-    payload = json.dumps({
-        "outlet": source["outlet"], "code": source["code"],
-        "country": source["country"], "url": source.get("url"),
-        "candidates": candidates, "urls": urls,
-    }).encode()
-    req = urllib.request.Request(
-        f"{base}/api/ingest", data=payload, method="POST",
-        headers={"Authorization": f"Bearer {token}",
-                 "Content-Type": "application/json", "User-Agent": _UA})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return json.loads(r.read())
+    # curl_cffi (impersonate=chrome), not stdlib urllib: Cloudflare silently
+    # resets urllib's TLS handshake to this endpoint (RemoteDisconnected, no
+    # HTTP response at all) — confirmed 2026-07-04 it's the client's TLS
+    # fingerprint, not headers/payload-size/HTTP-version. curl and impersonated
+    # requests both get through fine.
+    r = requests.post(
+        f"{base}/api/ingest", timeout=30, impersonate="chrome",
+        json={"outlet": source["outlet"], "code": source["code"],
+              "country": source["country"], "url": source.get("url"),
+              "candidates": candidates, "urls": urls},
+        headers={"Authorization": f"Bearer {token}", "User-Agent": _UA})
+    r.raise_for_status()
+    return r.json()
 
 
 def scrape_blocked_and_post(verbose: bool = True) -> int:
@@ -82,9 +85,10 @@ def scrape_blocked_and_post(verbose: bool = True) -> int:
             return s, None, f"scrape failed: {str(e)[:200]}"
         try:
             return s, _post(base, token, s, candidates, urls), None
-        except urllib.error.HTTPError as e:
-            body = e.read().decode("utf-8", "replace")[:200]
-            return s, None, f"POST HTTP {e.code}: {body}"
+        except HTTPError as e:
+            code = e.response.status_code if e.response is not None else "?"
+            body = e.response.text[:200] if e.response is not None else ""
+            return s, None, f"POST HTTP {code}: {body}"
         except Exception as e:  # noqa: BLE001
             return s, None, f"POST failed: {str(e)[:200]}"
 
@@ -113,16 +117,16 @@ def report_block_candidates():
     base, token = _ingest_base(), _token()
     if not token:
         raise SystemExit("no ingest token: set INGEST_TOKEN or create ingest.token")
-    req = urllib.request.Request(
-        f"{base}/api/ingest/block-candidates",
-        headers={"Authorization": f"Bearer {token}", "User-Agent": _UA})
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            data = json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        raise SystemExit(f"request failed: HTTP {e.code} "
-                         f"{e.read().decode('utf-8', 'replace')[:200]}")
-    cands = data.get("block_candidates", [])
+        r = requests.get(
+            f"{base}/api/ingest/block-candidates", timeout=30, impersonate="chrome",
+            headers={"Authorization": f"Bearer {token}", "User-Agent": _UA})
+        r.raise_for_status()
+    except HTTPError as e:
+        code = e.response.status_code if e.response is not None else "?"
+        body = e.response.text[:200] if e.response is not None else ""
+        raise SystemExit(f"request failed: HTTP {code} {body}")
+    cands = r.json().get("block_candidates", [])
     if not cands:
         print("no new ~100%-error outlets on the server — blocklist looks current")
         return
