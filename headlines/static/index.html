@@ -223,9 +223,9 @@
     <option value="latest">Sort: recently updated</option>
   </select>
   <div class="tabs" id="timetabs">
-    <button class="tab" data-w="1" onclick="setWindow('1', this)">Today</button>
+    <button class="tab active" data-w="1" onclick="setWindow('1', this)">Today</button>
     <button class="tab" data-w="7" onclick="setWindow('7', this)"><span>7 days</span><span class="tsub">headlines</span></button>
-    <button class="tab active" data-w="30" onclick="setWindow('30', this)"><span>30 days</span><span class="tsub">headlines</span></button>
+    <button class="tab" data-w="30" onclick="setWindow('30', this)"><span>30 days</span><span class="tsub">headlines</span></button>
   </div>
   <input type="date" id="daypick" title="see one specific day"
          onchange="setWindow('day', this)">
@@ -301,8 +301,8 @@ function toggleFav(ev, code) {
   saveFavorites();
   render();                                   // re-sort: favourites move to the front
 }
-// default view matches the active "30 days" tab (last 30 days, inclusive of today)
-let WINDOW = {since: new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10), until: null};
+// default view matches the active "Today" tab
+let WINDOW = {since: isoDay(new Date()), until: null};
 
 function isoDay(d) { return d.toISOString().slice(0, 10); }
 function windowQS() {
