@@ -504,9 +504,10 @@ function renderSigninNudge() {
   if (!bar || !AUTH) return;
   const activeTab = document.querySelector('#timetabs .tab.active');
   const mode = activeTab ? activeTab.dataset.w : null;
-  const dismissed = sessionStorage.getItem('pp_signin_nudge_dismissed') === '1';
+  let dismissed = false;
+  try { dismissed = sessionStorage.getItem('pp_signin_nudge_dismissed') === '1'; } catch {}
   if (!AUTH.logged_in && (mode === '7' || mode === '30') && !dismissed) {
-    bar.innerHTML = `<span>Sign in to keep this view and your favorites saved across visits.</span>
+    bar.innerHTML = `<span>Sign in to save your favorites across visits.</span>
       <span style="display:flex; align-items:center; gap:10px; flex-shrink:0;">
         <button class="linkbtn" onclick="openAuth('signin')">Sign in</button>
         <button class="nudgeclose" onclick="dismissSigninNudge()" title="Dismiss" aria-label="Dismiss">×</button>
@@ -517,7 +518,7 @@ function renderSigninNudge() {
   }
 }
 function dismissSigninNudge() {
-  sessionStorage.setItem('pp_signin_nudge_dismissed', '1');
+  try { sessionStorage.setItem('pp_signin_nudge_dismissed', '1'); } catch {}
   renderSigninNudge();
 }
 function openAuth(mode) {
