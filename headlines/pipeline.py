@@ -5,7 +5,7 @@ import datetime
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from .config import SOURCES_FILE, OUTPUT_DIR
-from .scraper import fetch_candidates
+from .scraper import fetch_candidates, url_for
 from .llm import process_headlines
 
 SCRAPE_WORKERS = 8
@@ -28,10 +28,10 @@ def load_sources(countries=None, outlets=None):
 
 def _scrape_one(source):
     try:
-        candidates = fetch_candidates(source["url"])
-        return source, candidates, None
+        candidates, urls = fetch_candidates(source["url"])
+        return source, candidates, urls, None
     except Exception as e:  # noqa: BLE001 — record per-site failures, keep going
-        return source, [], str(e)
+        return source, [], {}, str(e)
 
 
 def run(countries=None, outlets=None, limit=None, max_headlines=15, merge_into=None):
@@ -47,29 +47,30 @@ def run(countries=None, outlets=None, limit=None, max_headlines=15, merge_into=N
     with ThreadPoolExecutor(max_workers=SCRAPE_WORKERS) as pool:
         futures = [pool.submit(_scrape_one, s) for s in sources]
         for future in as_completed(futures):
-            source, candidates, error = future.result()
+            source, candidates, urls, error = future.result()
             tag = f"{source['outlet']} ({source['code']})"
             if error:
                 errors.append({"outlet": source["outlet"], "url": source["url"], "error": error})
                 print(f"  ✗ {tag}: {error}")
             else:
-                scraped.append((source, candidates[:max_headlines]))
+                scraped.append((source, candidates[:max_headlines], urls))
                 print(f"  ✓ {tag}: {len(candidates)} candidates")
 
     print(f"\nAnalyzing with LLM ({len(scraped)} outlets)...")
 
-    def _analyze_one(source, candidates):
+    def _analyze_one(source, candidates, urls):
         headlines = process_headlines(source["outlet"], source["country"], candidates)
         for h in headlines:
             h.update(country=source["country"], code=source["code"],
-                     outlet=source["outlet"], url=source["url"])
+                     outlet=source["outlet"],
+                     url=url_for(urls, h["original"]) or source["url"])
         return headlines
 
     results = []
     with ThreadPoolExecutor(max_workers=LLM_WORKERS) as pool:
         futures = {
-            pool.submit(_analyze_one, source, candidates): source
-            for source, candidates in scraped if candidates
+            pool.submit(_analyze_one, source, candidates, urls): source
+            for source, candidates, urls in scraped if candidates
         }
         for future in as_completed(futures):
             source = futures[future]

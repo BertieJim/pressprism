@@ -36,6 +36,45 @@ def _clean(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+# hrefs that don't lead to an article page.
+_BAD_HREF = re.compile(r"^(#|javascript:|mailto:|tel:|data:)", re.IGNORECASE)
+
+
+def _href_for(el):
+    """Absolute article URL for a heading/anchor candidate, or None.
+
+    Anchors carry the href directly. Headings usually don't, so we look for a
+    link *inside* the heading and, failing that, an <a> ancestor that wraps it
+    (a very common "whole card is a link" pattern)."""
+    raw = None
+    if el.tag == "a":
+        raw = el.attrib.get("href")
+    else:
+        for a in el.css("a"):
+            if a.attrib.get("href"):
+                raw = a.attrib.get("href")
+                break
+        if not raw:
+            anc = el.find_ancestor(lambda e: e.tag == "a")
+            if anc is not None:
+                raw = anc.attrib.get("href")
+    if not raw:
+        return None
+    raw = raw.strip()
+    if not raw or _BAD_HREF.match(raw):
+        return None
+    try:
+        return el.urljoin(raw)  # resolve relative links against the page URL
+    except Exception:  # noqa: BLE001 — malformed href, treat as no link
+        return None
+
+
+def url_for(urls: dict, original: str):
+    """Look up the article URL for an LLM-returned headline. Normalizes the
+    same way keys were stored, so whitespace/case differences don't miss."""
+    return urls.get(_clean(original).lower())
+
+
 def _fetch(url: str):
     """Plain HTTP first; fall back to a stealth headless browser when the
     site blocks bots (403/anti-bot pages) or the TLS handshake fails."""
@@ -51,27 +90,44 @@ def _fetch(url: str):
     return page
 
 
-def fetch_candidates(url: str) -> list:
-    """Return de-duplicated candidate headline strings from a homepage."""
-    page = _fetch(url)
+def extract_candidates(page):
+    """Pull candidate headlines + their article URLs from a parsed page.
 
+    Returns (candidates, urls): a de-duplicated list of candidate strings and
+    a {normalized_text -> absolute_url} map. Split out from fetch_candidates so
+    it can be unit-tested without a network fetch."""
     seen = set()
     candidates = []
+    urls = {}
 
-    def add(text):
+    def add(text, href=None):
         text = _clean(text)
+        if not _looks_like_headline(text):
+            return
         key = text.lower()
-        if key not in seen and _looks_like_headline(text):
+        if key not in seen:
             seen.add(key)
             candidates.append(text)
+        # First usable link for a given text wins; this also backfills a URL
+        # for a heading that was harvested (link-less) before its anchor twin.
+        if href and key not in urls:
+            urls[key] = href
 
     # Heading tags first — highest precision.
     for el in page.css("h1, h2, h3"):
-        add(el.get_all_text(strip=True))
+        add(el.get_all_text(strip=True), _href_for(el))
     # Then prominent anchors (article links).
     for el in page.css("a"):
         if len(candidates) >= MAX_CANDIDATES * 2:
             break
-        add(el.get_all_text(strip=True))
+        add(el.get_all_text(strip=True), _href_for(el))
 
-    return candidates[:MAX_CANDIDATES]
+    top = candidates[:MAX_CANDIDATES]
+    kept = {t.lower() for t in top}
+    urls = {k: v for k, v in urls.items() if k in kept}
+    return top, urls
+
+
+def fetch_candidates(url: str):
+    """Fetch a homepage and return (candidate headlines, {text -> article URL})."""
+    return extract_candidates(_fetch(url))

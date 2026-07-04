@@ -12,14 +12,14 @@ from . import db
 from .blocklist import split_blocked
 from .llm import process_headlines, country_pulse
 from .pipeline import load_sources
-from .scraper import fetch_candidates
+from .scraper import fetch_candidates, url_for
 
 SCRAPE_WORKERS = 8
 LLM_WORKERS = 6
 MAX_NEW_PER_OUTLET = 15
 
 
-def ingest_candidates(source, candidates, max_new=MAX_NEW_PER_OUTLET):
+def ingest_candidates(source, candidates, urls=None, max_new=MAX_NEW_PER_OUTLET):
     """Analyze and store never-seen candidates for one outlet.
 
     This is everything after the fetch: dedupe against `seen`, LLM-analyze the
@@ -27,9 +27,14 @@ def ingest_candidates(source, candidates, max_new=MAX_NEW_PER_OUTLET):
     cycle (`process_outlet`) and the HTTP ingest endpoint, so an outlet scraped
     remotely from a residential IP enters exactly like a locally-scraped one.
 
+    `urls` is the optional {headline text -> article URL} map from the scrape;
+    each stored headline links to its own article, falling back to the outlet
+    homepage when no article link was captured.
+
     Returns the number of new headlines accepted.
     """
     outlet, code = source["outlet"], source["code"]
+    urls = urls or {}
     fresh = db.filter_unseen(outlet, candidates)[:max_new]
     if not fresh:
         db.log_scrape(outlet, code, candidates=len(candidates), new_candidates=0)
@@ -46,8 +51,8 @@ def ingest_candidates(source, candidates, max_new=MAX_NEW_PER_OUTLET):
     db.mark_seen(outlet, fresh)
     accepted = 0
     for item in headlines:
-        item.update(country=source["country"], code=code,
-                    outlet=outlet, url=source.get("url"))
+        item.update(country=source["country"], code=code, outlet=outlet,
+                    url=url_for(urls, item["original"]) or source.get("url"))
         if db.insert_headline(item):
             accepted += 1
     db.log_scrape(outlet, code, candidates=len(candidates),
@@ -62,11 +67,11 @@ def process_outlet(source, max_new=MAX_NEW_PER_OUTLET):
     """
     outlet, code = source["outlet"], source["code"]
     try:
-        candidates = fetch_candidates(source["url"])
+        candidates, urls = fetch_candidates(source["url"])
     except Exception as e:  # noqa: BLE001 — per-site failures are logged, not fatal
         db.log_scrape(outlet, code, error=str(e)[:300])
         return 0
-    return ingest_candidates(source, candidates, max_new=max_new)
+    return ingest_candidates(source, candidates, urls, max_new=max_new)
 
 
 def refresh_pulse(code: str, country: str):

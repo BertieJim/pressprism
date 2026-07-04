@@ -59,6 +59,7 @@ class IngestReq(BaseModel):
     country: str
     url: str | None = None
     candidates: list
+    urls: dict | None = None      # {headline text -> article URL}, from the relay scrape
 
 
 def _refresh_country_pulse(code: str, country: str):
@@ -83,10 +84,12 @@ def ingest(req: IngestReq, authorization: str | None = Header(None),
         raise HTTPException(400, "outlet, code and country are required")
     candidates = [c.strip() for c in (req.candidates or [])
                   if isinstance(c, str) and c.strip()][:MAX_CANDIDATES]
+    urls = {str(k): str(v) for k, v in (req.urls or {}).items()
+            if isinstance(v, str) and v.strip()}
 
     from .incremental import ingest_candidates
     source = {"outlet": outlet, "code": code, "country": country, "url": req.url}
-    accepted = ingest_candidates(source, candidates)
+    accepted = ingest_candidates(source, candidates, urls=urls)
     if accepted:
         threading.Thread(target=_refresh_country_pulse, args=(code, country),
                          daemon=True).start()

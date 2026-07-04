@@ -57,6 +57,22 @@ def test_blank_candidates_are_filtered(client):
     assert r.json()["received"] == 2
 
 
+def test_article_urls_are_forwarded(monkeypatch):
+    monkeypatch.setattr(ingest, "INGEST_TOKEN", "secret-token")
+    captured = {}
+    monkeypatch.setattr(incremental, "ingest_candidates",
+                        lambda source, candidates, **kw: captured.update(kw) or len(candidates))
+    app = FastAPI()
+    app.include_router(ingest.router)
+    tc = TestClient(app)
+    payload = {**GOOD, "urls": {"a four word headline here": "https://ex.com/a",
+                                "junk": 123}}  # non-string value must be dropped
+    r = tc.post("/api/ingest", json=payload,
+                headers={"Authorization": "Bearer secret-token"})
+    assert r.status_code == 200
+    assert captured["urls"] == {"a four word headline here": "https://ex.com/a"}
+
+
 def test_missing_required_fields_is_400(client):
     r = client.post("/api/ingest", json={"outlet": "", "code": "", "country": "",
                                          "candidates": ["x"]},

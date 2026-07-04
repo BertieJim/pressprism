@@ -49,11 +49,11 @@ def _blocked_sources() -> list:
     return [s for s in sources if source_key(s) in blocked]
 
 
-def _post(base: str, token: str, source: dict, candidates: list) -> dict:
+def _post(base: str, token: str, source: dict, candidates: list, urls: dict) -> dict:
     payload = json.dumps({
         "outlet": source["outlet"], "code": source["code"],
         "country": source["country"], "url": source.get("url"),
-        "candidates": candidates,
+        "candidates": candidates, "urls": urls,
     }).encode()
     req = urllib.request.Request(
         f"{base}/api/ingest", data=payload, method="POST",
@@ -77,11 +77,11 @@ def scrape_blocked_and_post(verbose: bool = True) -> int:
 
     def _one(s: dict):
         try:
-            candidates = fetch_candidates(s["url"])
+            candidates, urls = fetch_candidates(s["url"])
         except Exception as e:  # noqa: BLE001 — a scrape failure is per-outlet
             return s, None, f"scrape failed: {str(e)[:200]}"
         try:
-            return s, _post(base, token, s, candidates), None
+            return s, _post(base, token, s, candidates, urls), None
         except urllib.error.HTTPError as e:
             body = e.read().decode("utf-8", "replace")[:200]
             return s, None, f"POST HTTP {e.code}: {body}"

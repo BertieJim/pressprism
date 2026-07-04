@@ -288,7 +288,7 @@ def event_detail(event_id: int, since=None, until=None):
     where, params = _window(since, until)
     rows = conn.execute(f"""
         SELECT h.code, h.country, h.outlet, h.original, h.english, h.tone,
-               h.category, h.first_seen
+               h.category, h.first_seen, h.source_url
         FROM headlines h WHERE h.event_id = ? {where}
         ORDER BY h.code, h.first_seen DESC
     """, [event_id] + params).fetchall()
