@@ -293,6 +293,7 @@
 
 <script src="/static/d3.v7.min.js"></script>
 <script src="/static/topojson-client.min.js"></script>
+<script src="/static/fingerprintjs.min.js"></script>
 <script>
 const TONE_COLOR = {positive: 'var(--pos)', negative: 'var(--neg)', neutral: 'var(--neu)'};
 let DATA = [];
@@ -455,6 +456,13 @@ setInterval(load, 90000);
 
 /* ---------- Accounts (magic-link) + paywall banner ---------- */
 let AUTH = null;
+let DEVICE_FINGERPRINT = null;
+if (window.FingerprintJS) {
+  FingerprintJS.load()
+    .then(fp => fp.get())
+    .then(r => { DEVICE_FINGERPRINT = r.visitorId; })
+    .catch(() => {});   // blocked by an ad-blocker etc. — signup stays uncapped
+}
 
 (function handleAuthRedirect() {
   const p = new URLSearchParams(location.search);
@@ -462,6 +470,8 @@ let AUTH = null;
   history.replaceState({}, '', location.pathname);
   if (p.get('auth') === 'invalid')
     alert('That sign-in link was invalid or expired. Please request a new one.');
+  if (p.get('auth') === 'limit')
+    alert('Too many accounts have already been created from this device.');
 })();
 
 async function loadAuth() {
@@ -682,15 +692,23 @@ async function sendLink(purpose) {
   }
   const card = document.getElementById('authcard');
   card.innerHTML = '<h2>Sending…</h2>';
-  let d;
+  let d, limitMsg = null;
   try {
-    d = await fetch('/api/auth/request-link', {
+    const r = await fetch('/api/auth/request-link', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({email, purpose}),
-    }).then(r => r.ok ? r.json() : Promise.reject());
+      body: JSON.stringify({email, purpose, fingerprint: DEVICE_FINGERPRINT}),
+    });
+    if (!r.ok) {
+      if (r.status === 429) limitMsg = (await r.json().catch(() => ({}))).detail || null;
+      throw new Error('request-link failed');
+    }
+    d = await r.json();
   } catch {
-    card.innerHTML = `<h2>Hmm</h2><p class="sub">Check the email address and try again.</p>
-      <div class="qnav"><button class="primary" onclick="openAuth()">Back</button></div>`;
+    card.innerHTML = limitMsg
+      ? `<h2>Limit reached</h2><p class="sub">${esc(limitMsg)}</p>
+         <div class="qnav"><button class="primary" onclick="openAuth()">Back</button></div>`
+      : `<h2>Hmm</h2><p class="sub">Check the email address and try again.</p>
+         <div class="qnav"><button class="primary" onclick="openAuth()">Back</button></div>`;
     return;
   }
   if (d.dev_magic_link) {
