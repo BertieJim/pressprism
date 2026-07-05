@@ -57,6 +57,7 @@ COOKIE_NAME = _setting("SESSION_COOKIE", "wh_session")
 COOKIE_SECURE = _bool("COOKIE_SECURE", False)        # set 1 behind HTTPS in prod
 SESSION_TTL = int(_setting("SESSION_TTL_DAYS", "30")) * 86400
 MAGIC_TTL = int(_setting("MAGIC_LINK_TTL_MIN", "30")) * 60
+MAX_ACCOUNTS_PER_FINGERPRINT = int(_setting("MAX_ACCOUNTS_PER_FINGERPRINT", "5"))
 
 SMTP_HOST = _setting("SMTP_HOST")
 SMTP_PORT = int(_setting("SMTP_PORT", "587"))
@@ -304,6 +305,7 @@ router = APIRouter(prefix="/api/auth")
 class LinkReq(BaseModel):
     email: str
     purpose: str = "auto"   # auto | signup | reset — drives the email copy only
+    fingerprint: str | None = None   # browser/device fingerprint (FingerprintJS)
 
 
 class LoginReq(BaseModel):
@@ -358,7 +360,12 @@ def request_link(req: LinkReq):
     if not EMAIL_RE.match(email):
         raise HTTPException(400, "invalid email")
     existing = db.get_user_by_email(email)
-    user = existing or db.get_or_create_user(email)
+    fingerprint = (req.fingerprint or "").strip() or None
+    if existing is None and fingerprint:
+        if db.count_verified_by_fingerprint(fingerprint) >= MAX_ACCOUNTS_PER_FINGERPRINT:
+            raise HTTPException(
+                429, "Too many accounts have already been created from this device.")
+    user = existing or db.get_or_create_user(email, fingerprint)
     is_new = existing is None
     token = make_token(user["id"], "magic", MAGIC_TTL)
     link = f"{BASE_URL}/api/auth/verify?token={token}"
@@ -389,6 +396,14 @@ def verify(token: str = ""):
     data = verify_token(token, "magic")
     if not data:
         return RedirectResponse(url="/?auth=invalid", status_code=303)
+    user = db.get_user(data["uid"])
+    if not user:
+        return RedirectResponse(url="/?auth=invalid", status_code=303)
+    if not user["email_verified"]:
+        fp = user["fingerprint"]
+        if fp and db.count_verified_by_fingerprint(fp, exclude_uid=user["id"]) >= MAX_ACCOUNTS_PER_FINGERPRINT:
+            return RedirectResponse(url="/?auth=limit", status_code=303)
+        db.mark_email_verified(user["id"])
     session = make_token(data["uid"], "session", SESSION_TTL)
     resp = RedirectResponse(url="/?auth=ok", status_code=303)
     _set_cookie(resp, session)
