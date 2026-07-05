@@ -37,3 +37,7 @@ output/
 # Local scratch / session notes
 fable_context.txt
 goal*.txt
+
+# Brainstorming visual-companion mockups (scratch)
+.superpowers/
+.playwright-mcp/
