@@ -3,6 +3,8 @@ fingerprint already has MAX_ACCOUNTS_PER_FINGERPRINT verified accounts;
 verify is the authoritative gate that closes the race where several emails
 are requested before any of them are verified."""
 
+import threading
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -78,7 +80,38 @@ def test_verify_blocks_race_where_all_requested_before_any_verified(client):
     assert resp3.headers["location"] == "/?auth=limit"
 
 
-def test_missing_fingerprint_is_uncapped(client):
+def test_concurrent_verifies_cannot_exceed_cap(client):
+    # Closes the TOCTOU the serial race test above can't detect: N signups on
+    # one fingerprint, all requested (none verified yet, so all pass
+    # request-time), then all fired at verify simultaneously. Without an
+    # atomic check-and-mark, concurrent threads can each read a stale
+    # pre-mark count and all pass, blowing past the cap.
+    n = 8
+    tokens = []
+    for i in range(n):
+        r = _request_link(client, f"race{i}@example.com", "fp-race")
+        tokens.append(r.json()["dev_magic_link"].split("token=")[1])
+
+    results = [None] * n
+    barrier = threading.Barrier(n)
+
+    def verify_one(i):
+        barrier.wait()
+        resp = client.get("/api/auth/verify", params={"token": tokens[i]}, follow_redirects=False)
+        results[i] = resp.headers["location"]
+
+    threads = [threading.Thread(target=verify_one, args=(i,)) for i in range(n)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert results.count("/?auth=ok") == 2          # MAX_ACCOUNTS_PER_FINGERPRINT fixture value
+    assert results.count("/?auth=limit") == n - 2
+
+
+@pytest.mark.parametrize("fingerprint,label", [(None, "none"), ("", "empty"), ("   ", "blank")])
+def test_missing_or_blank_fingerprint_is_uncapped(client, fingerprint, label):
     for i in range(5):
-        r = _verify_email(client, f"u{i}@example.com", None)
+        r = _verify_email(client, f"u{label}{i}@example.com", fingerprint)
         assert r.headers["location"] == "/?auth=ok"

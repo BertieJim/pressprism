@@ -366,6 +366,27 @@ def mark_email_verified(uid: int):
         conn.commit()
 
 
+def try_mark_verified_under_cap(uid: int, fingerprint: str | None, cap: int) -> bool:
+    """Atomically check-and-mark verified under one held lock, closing the
+    race where concurrent verify requests on the same fingerprint could each
+    read a stale pre-mark count and all pass. Returns False (uid left
+    unverified) only when `fingerprint` is present and marking would put its
+    OTHER-verified count at or past `cap`; a missing fingerprint is never
+    capped (nothing to count against) and always succeeds."""
+    conn = connect()
+    with _lock:
+        if fingerprint:
+            row = conn.execute(
+                "SELECT COUNT(*) FROM users WHERE fingerprint = ? AND email_verified = 1 AND id != ?",
+                (fingerprint, uid),
+            ).fetchone()
+            if row[0] >= cap:
+                return False
+        conn.execute("UPDATE users SET email_verified = 1 WHERE id = ?", (uid,))
+        conn.commit()
+        return True
+
+
 def recent_headlines(code: str, limit: int = 40) -> list:
     conn = connect()
     rows = conn.execute(

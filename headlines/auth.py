@@ -400,10 +400,8 @@ def verify(token: str = ""):
     if not user:
         return RedirectResponse(url="/?auth=invalid", status_code=303)
     if not user["email_verified"]:
-        fp = user["fingerprint"]
-        if fp and db.count_verified_by_fingerprint(fp, exclude_uid=user["id"]) >= MAX_ACCOUNTS_PER_FINGERPRINT:
+        if not db.try_mark_verified_under_cap(user["id"], user["fingerprint"], MAX_ACCOUNTS_PER_FINGERPRINT):
             return RedirectResponse(url="/?auth=limit", status_code=303)
-        db.mark_email_verified(user["id"])
     session = make_token(data["uid"], "session", SESSION_TTL)
     resp = RedirectResponse(url="/?auth=ok", status_code=303)
     _set_cookie(resp, session)
