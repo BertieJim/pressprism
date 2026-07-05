@@ -46,6 +46,23 @@
     margin-bottom: 8px; flex-wrap: wrap; }
   .glegend i { display: inline-block; width: 16px; height: 3px; vertical-align: middle;
     margin-right: 5px; border-radius: 2px; }
+  .rowitem { display: flex; align-items: baseline; gap: 8px; padding: 5px 0;
+    border-bottom: 1px solid var(--line); }
+  .rowitem .n { margin-left: auto; color: var(--dim); font-size: 12px; }
+  .rowitem .who { font-weight: 600; }
+  .rowitem .id { color: var(--dim); font-size: 12.5px; }
+  .badge { font-size: 11px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); }
+  .badge.new { color: #f5b942; border-color: #6a5320; }
+  .badge.up { color: var(--pos); border-color: #245c37; }
+  .badge.down { color: var(--neg); border-color: #6a2a2a; }
+  .badge.same { display: none; }
+  .day h3 { font-size: 13px; color: var(--dim); margin: 18px 0 6px; }
+  .hl { padding: 7px 0; border-bottom: 1px solid var(--line); }
+  .hl .orig { color: var(--dim); font-size: 12.5px; margin-top: 2px; }
+  .hl .tags { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; align-items: center; }
+  .hl .chip { background: var(--panel2); border: 1px solid var(--line); color: var(--dim);
+    border-radius: 999px; padding: 1px 9px; font-size: 11.5px; }
+  .hl .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 </style>
 </head>
 <body>
@@ -71,8 +88,10 @@
   <div class="paynote" id="paynote"></div>
 
   <section id="graphsec"><h2>Mention graph</h2><div id="graph"></div></section>
-  <section id="peoplesec"><h2>Top people</h2><div id="people"></div></section>
-  <section id="topicsec"><h2>Top topics</h2><div id="topics"></div></section>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px">
+    <section id="peoplesec"><h2>Top people</h2><div id="people"></div></section>
+    <section id="topicsec"><h2>Top topics</h2><div id="topics"></div></section>
+  </div>
   <section id="hlsec"><h2>Headlines by day</h2><div id="headlines"></div></section>
 </main>
 
@@ -233,9 +252,64 @@ async function loadGraph() {
     return `M${ax},${ay} Q${mx},${my} ${bx},${by}`;
   }
 }
-function loadPeople() {}
-function loadTopics() {}
-function loadHeadlines() {}
+const TONE_COLOR = {positive: 'var(--pos)', neutral: 'var(--neu)', negative: 'var(--neg)'};
+const BADGE_LABEL = {new: '🆕', up: '▲', down: '▼', same: ''};
+
+async function loadPeople() {
+  const host = document.getElementById('people');
+  host.innerHTML = '<div class="empty">loading…</div>';
+  const d = await fetch(`/api/country/${CODE}/people?${qs()}`).then(r => r.json());
+  if (!d.people.length) { host.innerHTML = '<div class="empty">No people this period.</div>'; return; }
+  host.innerHTML = d.people.map(p => `
+    <div class="rowitem">
+      <span class="who">${esc(p.name)}</span>
+      ${p.identity ? `<span class="id">${esc(p.identity)}</span>` : ''}
+      <span class="n">${p.count}</span>
+    </div>`).join('');
+}
+
+async function loadTopics() {
+  const host = document.getElementById('topics');
+  host.innerHTML = '<div class="empty">loading…</div>';
+  const d = await fetch(`/api/country/${CODE}/topics?${qs()}`).then(r => r.json());
+  if (!d.topics.length) { host.innerHTML = '<div class="empty">No topics this period.</div>'; return; }
+  host.innerHTML = d.topics.map(t => `
+    <div class="rowitem">
+      <span class="who">${esc(t.category)}</span>
+      <span class="badge ${t.badge}">${BADGE_LABEL[t.badge]}</span>
+      <span class="n">${t.count}</span>
+    </div>`).join('');
+}
+
+async function loadHeadlines() {
+  const host = document.getElementById('headlines');
+  host.innerHTML = '<div class="empty">loading…</div>';
+  let d;
+  try { d = await fetch(`/api/country/${CODE}?${qs()}&limit=200`).then(r => r.json()); }
+  catch (e) { host.innerHTML = '<div class="empty">No headlines this period.</div>'; return; }
+  const byDay = {};
+  (d.headlines || []).forEach(h => {
+    // Group by LOCAL day so headers line up with the (local) period math above,
+    // not the UTC date embedded in first_seen.
+    const day = h.first_seen ? isoDay(new Date(h.first_seen)) : '—';
+    (byDay[day] = byDay[day] || []).push(h);
+  });
+  const days = Object.keys(byDay).sort().reverse();
+  if (!days.length) { host.innerHTML = '<div class="empty">No headlines this period.</div>'; return; }
+  host.innerHTML = days.map(day => `
+    <div class="day"><h3>${day}</h3>${byDay[day].map(h => `
+      <div class="hl">
+        <div>${esc(h.english || h.original)}</div>
+        ${h.english && h.original !== h.english ? `<div class="orig">${esc(h.original)}</div>` : ''}
+        <div class="tags">
+          <span class="dot" style="background:${TONE_COLOR[h.tone] || 'var(--neu)'}"></span>
+          <span class="chip">${esc(h.category || '?')}</span>
+          ${h.frame ? `<span class="chip">${esc(h.frame)}</span>` : ''}
+          ${h.source_url ? `<a class="chip" href="${esc(h.source_url)}" target="_blank" rel="noopener">${esc(h.outlet)} ↗</a>`
+                         : `<span class="chip">${esc(h.outlet)}</span>`}
+        </div>
+      </div>`).join('')}</div>`).join('');
+}
 
 function refresh() {
   document.getElementById('plabel').textContent = periodRange().label;
