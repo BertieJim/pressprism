@@ -111,7 +111,7 @@ function step(delta) {
   const a = PERIOD.anchor;
   if (PERIOD.unit === 'day') a.setDate(a.getDate() + delta);
   else if (PERIOD.unit === 'week') a.setDate(a.getDate() + 7 * delta);
-  else a.setMonth(a.getMonth() + delta);
+  else { a.setDate(1); a.setMonth(a.getMonth() + delta); }
   PERIOD.anchor = new Date(a);
   refresh();
 }
@@ -173,7 +173,7 @@ async function renderAuth() {
 }
 
 async function loadHeader() {
-  document.getElementById('title').innerHTML = `${flag(CODE)} <span id="cname">${CODE}</span>`;
+  document.getElementById('title').innerHTML = `${flag(CODE)} <span id="cname">${esc(CODE)}</span>`;
   try {
     const data = await fetch('/api/overview').then(r => r.json());
     OVERVIEW = (data.countries || []).find(c => c.code === CODE);
