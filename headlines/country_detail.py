@@ -136,3 +136,30 @@ def top_topics(conn, code, since=None, until=None):
             badge = "same"
         out.append({"category": cat, "count": n, "badge": badge})
     return out
+
+
+router = APIRouter()
+
+
+@router.get("/api/country/{code}/graph")
+def country_graph(code: str, since: str = None, until: str = None,
+                  limit: int = 8, min_edge: int = 2,
+                  user: dict = Depends(auth.current_user)):
+    since, until, _ = auth.clamp_window(since, until, auth.user_is_paid(user))
+    return mention_graph(db.connect(), code.upper(), since, until, limit, min_edge)
+
+
+@router.get("/api/country/{code}/people")
+def country_people(code: str, since: str = None, until: str = None,
+                   limit: int = 20, user: dict = Depends(auth.current_user)):
+    since, until, _ = auth.clamp_window(since, until, auth.user_is_paid(user))
+    return {"code": code.upper(),
+            "people": top_people(db.connect(), code.upper(), since, until, limit)}
+
+
+@router.get("/api/country/{code}/topics")
+def country_topics(code: str, since: str = None, until: str = None,
+                   user: dict = Depends(auth.current_user)):
+    since, until, _ = auth.clamp_window(since, until, auth.user_is_paid(user))
+    return {"code": code.upper(),
+            "topics": top_topics(db.connect(), code.upper(), since, until)}

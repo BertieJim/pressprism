@@ -4,6 +4,7 @@ re-scrapes all outlets on an interval (only new headlines cost LLM tokens).
 
 import json
 import os
+import re
 import threading
 import time
 from pathlib import Path
@@ -13,7 +14,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import auth, db, ingest
+from . import auth, country_detail, db, ingest
 from .incremental import run_cycle
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -22,6 +23,7 @@ SCRAPE_INTERVAL_MIN = float(os.environ.get("SCRAPE_INTERVAL_MIN", "20"))
 app = FastAPI(title="Press Prism")
 app.include_router(auth.router)
 app.include_router(ingest.router)
+app.include_router(country_detail.router)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 _scheduler_state = {"last_cycle": None, "running": False, "new_last_cycle": 0}
 
@@ -48,6 +50,16 @@ def _start_scheduler():
 @app.get("/")
 def index():
     return FileResponse(STATIC_DIR / "index.html")
+
+
+_CODE_RE = re.compile(r"^[A-Za-z]{2}$")
+
+
+@app.get("/country/{code}")
+def country_page(code: str):
+    if not _CODE_RE.match(code):
+        raise HTTPException(404, "unknown country")
+    return FileResponse(STATIC_DIR / "country.html")
 
 
 def _window_sql(since, until):

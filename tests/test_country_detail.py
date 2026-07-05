@@ -5,8 +5,10 @@ import itertools
 import json
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
-from headlines import country_detail, db
+from headlines import auth, country_detail, db
 
 _ids = itertools.count(1)
 
@@ -130,3 +132,57 @@ def test_top_topics_counts_and_badges(conn):
 def test_prev_period_is_equal_length_and_immediately_before(conn):
     assert country_detail._prev_period("2026-06-15", "2026-06-16") == ("2026-06-13", "2026-06-14")
     assert country_detail._prev_period("2026-06-10", "2026-06-10") == ("2026-06-09", "2026-06-09")
+
+
+@pytest.fixture
+def api(monkeypatch, tmp_path):
+    monkeypatch.setattr(db, "DB_FILE", tmp_path / "headlines.db")
+    db._local.conn = None
+    db.connect()                       # create schema
+    app = FastAPI()
+    app.include_router(country_detail.router)
+    yield TestClient(app)
+    db._local.conn = None
+
+
+def test_graph_route_shape(api):
+    c = db.connect()
+    for _ in range(2):
+        _add(c, "US", mentioned=["IR"])
+    r = api.get("/api/country/us/graph")           # lower-case code is upcased
+    assert r.status_code == 200
+    body = r.json()
+    assert body["code"] == "US"
+    assert body["nodes"][0]["code"] == "US"
+    assert any(e["from"] == "US" and e["to"] == "IR" for e in body["edges"])
+
+
+def test_people_and_topics_routes(api):
+    c = db.connect()
+    _add(c, "US", entities=[{"name": "Ann", "type": "person", "identity": "Senator"}],
+         category="politics")
+    assert api.get("/api/country/US/people").json()["people"][0]["name"] == "Ann"
+    assert api.get("/api/country/US/topics").json()["topics"][0]["category"] == "politics"
+
+
+def test_routes_clamp_window_for_free_users(api, monkeypatch):
+    monkeypatch.setattr(auth, "PAYWALL_ENABLED", True)
+    monkeypatch.setattr(auth, "FREE_WINDOW_DAYS", 7)
+    c = db.connect()
+    _add(c, "US", mentioned=["IR"], first_seen="2020-01-01T12:00:00Z")   # ancient
+    # Anonymous (unpaid) caller asking for the old day is clamped to the free floor,
+    # so the ancient row is excluded and the graph has no partners.
+    r = api.get("/api/country/US/graph", params={"since": "2020-01-01", "until": "2020-01-02"})
+    assert r.json()["nodes"] == [{"code": "US", "focus": True, "weight": 0}]
+
+
+def test_country_page_route(monkeypatch, tmp_path):
+    monkeypatch.setenv("NO_SCHEDULER", "1")
+    monkeypatch.setattr(db, "DB_FILE", tmp_path / "headlines.db")
+    db._local.conn = None
+    from headlines import server
+    client = TestClient(server.app)
+    ok = client.get("/country/JP")
+    assert ok.status_code == 200 and "text/html" in ok.headers["content-type"]
+    assert client.get("/country/XXX").status_code == 404   # not 2 letters
+    db._local.conn = None
