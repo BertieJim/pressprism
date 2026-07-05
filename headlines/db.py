@@ -160,6 +160,18 @@ def connect() -> sqlite3.Connection:
                 # the front of the countries grid)
                 conn.execute("ALTER TABLE users ADD COLUMN favorite_countries TEXT")
                 conn.commit()
+            if "fingerprint" not in ucols:
+                # browser/device fingerprint captured at signup; used to cap
+                # verified-account creation per device (see email_verified)
+                conn.execute("ALTER TABLE users ADD COLUMN fingerprint TEXT")
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_users_fingerprint ON users(fingerprint)")
+                conn.commit()
+            if "email_verified" not in ucols:
+                # flipped to 1 the first time a magic link for this row is
+                # clicked; only verified rows count against the fingerprint cap
+                conn.execute("ALTER TABLE users ADD COLUMN email_verified INTEGER DEFAULT 0")
+                conn.commit()
         _local.conn = conn
     return conn
 
@@ -250,12 +262,14 @@ def save_pulse(code, country, summary, themes, values=None, worldview=None):
         conn.commit()
 
 
-def get_or_create_user(email: str) -> dict:
+def get_or_create_user(email: str, fingerprint: str | None = None) -> dict:
     email = email.strip().lower()
     conn = connect()
     with _lock:
-        conn.execute("INSERT OR IGNORE INTO users (email, created) VALUES (?, ?)",
-                     (email, now()))
+        conn.execute(
+            "INSERT OR IGNORE INTO users (email, created, fingerprint) VALUES (?, ?, ?)",
+            (email, now(), fingerprint),
+        )
         conn.commit()
     return get_user_by_email(email)
 
@@ -324,6 +338,31 @@ def set_favorite_countries(uid: int, favorites_json: str):
     with _lock:
         conn.execute("UPDATE users SET favorite_countries = ? WHERE id = ?",
                      (favorites_json, uid))
+        conn.commit()
+
+
+def count_verified_by_fingerprint(fingerprint: str, exclude_uid: int | None = None) -> int:
+    """How many *verified* accounts already share this fingerprint. Used to
+    enforce the per-device signup cap. `exclude_uid` omits the row being
+    verified itself (relevant when re-checking at verify time)."""
+    conn = connect()
+    if exclude_uid is not None:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM users WHERE fingerprint = ? AND email_verified = 1 AND id != ?",
+            (fingerprint, exclude_uid),
+        ).fetchone()
+    else:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM users WHERE fingerprint = ? AND email_verified = 1",
+            (fingerprint,),
+        ).fetchone()
+    return row[0]
+
+
+def mark_email_verified(uid: int):
+    conn = connect()
+    with _lock:
+        conn.execute("UPDATE users SET email_verified = 1 WHERE id = ?", (uid,))
         conn.commit()
 
 
