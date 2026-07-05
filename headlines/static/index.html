@@ -50,6 +50,10 @@
             flex-direction: column; }
   #drawer.open, #overlay.open { display: flex; }
   #drawer header { border-bottom: 1px solid var(--line); padding: 18px 24px; }
+  #dtitle a.ctry-link { color: inherit; text-decoration: none;
+    border-bottom: 1px dashed var(--line); }
+  #dtitle a.ctry-link:hover { color: var(--accent); border-color: var(--accent); }
+  #dtitle .ext { font-size: .8em; color: var(--dim); }
   #dlist { overflow-y: auto; padding: 12px 24px 30px; }
   .hl { border-bottom: 1px solid var(--line); padding: 12px 0; }
   .hl .en { font-size: 15px; }
@@ -417,7 +421,8 @@ async function load() {
 
 async function openDrawer(code) {
   const c = DATA.find(x => x.code === code);
-  document.getElementById('dtitle').innerHTML = `${flag(code)} ${esc(c.country)}`;
+  document.getElementById('dtitle').innerHTML =
+    `<a class="ctry-link" href="/country/${code}">${flag(code)} ${esc(c.country)} <span class="ext">↗</span></a>`;
   document.getElementById('dpulse').textContent = c.pulse || '';
   document.getElementById('dlist').innerHTML = 'loading…';
   document.getElementById('drawer').classList.add('open');
