@@ -69,3 +69,70 @@ def mention_graph(conn, code, since=None, until=None, limit=8, min_edge=2):
             edges.append({"from": r["frm"], "to": r["dst"], "count": r["n"]})
 
     return {"code": code, "nodes": nodes, "edges": edges}
+
+
+def top_people(conn, code, since=None, until=None, limit=20):
+    """Most-mentioned people in `code`'s headlines. Aggregated by name across
+    identity-string variants; identity reported is the most frequent one."""
+    where, params = _bounds(since, until)
+    counts = defaultdict(int)
+    id_counts = defaultdict(lambda: defaultdict(int))
+    for r in conn.execute(
+        f"""SELECT json_extract(j.value, '$.name') AS name,
+                   json_extract(j.value, '$.identity') AS identity,
+                   COUNT(*) AS n
+            FROM headlines h, json_each(h.entities) j
+            WHERE h.code = ? AND json_extract(j.value, '$.type') = 'person'
+                  AND {where}
+            GROUP BY name, identity""", [code] + params):
+        if not r["name"]:
+            continue
+        counts[r["name"]] += r["n"]
+        id_counts[r["name"]][r["identity"] or ""] += r["n"]
+    out = []
+    for name in sorted(counts, key=lambda n: (-counts[n], n))[:limit]:
+        ident = max(id_counts[name], key=id_counts[name].get)
+        out.append({"name": name, "identity": ident or None, "count": counts[name]})
+    return out
+
+
+def _cat_counts(conn, code, since, until):
+    where, params = _bounds(since, until)
+    return {r["category"]: r["n"] for r in conn.execute(
+        f"""SELECT category, COUNT(*) AS n FROM headlines
+            WHERE code = ? AND category IS NOT NULL AND {where}
+            GROUP BY category""", [code] + params)}
+
+
+def _prev_period(since, until):
+    s = datetime.date.fromisoformat(since)
+    u = datetime.date.fromisoformat(until)
+    length = (u - s).days + 1
+    prev_u = s - datetime.timedelta(days=1)
+    prev_s = prev_u - datetime.timedelta(days=length - 1)
+    return prev_s.isoformat(), prev_u.isoformat()
+
+
+def top_topics(conn, code, since=None, until=None):
+    """Top IPTC categories for `code`, with a change badge vs the immediately
+    preceding equal-length period (new / up / down / same)."""
+    cur = _cat_counts(conn, code, since, until)
+    prev = {}
+    if since and until:
+        ps, pu = _prev_period(since, until)
+        prev = _cat_counts(conn, code, ps, pu)
+    out = []
+    for cat in sorted(cur, key=lambda c: (-cur[c], c)):
+        n, p = cur[cat], prev.get(cat, 0)
+        if not (since and until) or p == n:
+            badge = "same"
+        elif p == 0:
+            badge = "new"
+        elif n >= p * 1.5:
+            badge = "up"
+        elif n <= p * 0.67:
+            badge = "down"
+        else:
+            badge = "same"
+        out.append({"category": cat, "count": n, "badge": badge})
+    return out

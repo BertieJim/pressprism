@@ -85,3 +85,48 @@ def test_graph_empty_country(conn):
     assert g == {"code": "ZZ",
                  "nodes": [{"code": "ZZ", "focus": True, "weight": 0}],
                  "edges": []}
+
+
+def test_top_people_aggregates_by_name_picks_frequent_identity(conn):
+    _add(conn, "US", entities=[{"name": "Ann", "type": "person", "identity": "Senator"}])
+    _add(conn, "US", entities=[{"name": "Ann", "type": "person", "identity": "Senator"}])
+    _add(conn, "US", entities=[{"name": "Ann", "type": "person", "identity": "ex-Senator"}])
+    _add(conn, "US", entities=[{"name": "Acme", "type": "organization", "identity": "a firm"}])
+    _add(conn, "US", entities=[{"name": "Bob", "type": "person", "identity": "Mayor"}])
+
+    people = country_detail.top_people(conn, "US")
+
+    assert people[0] == {"name": "Ann", "identity": "Senator", "count": 3}
+    names = [p["name"] for p in people]
+    assert "Bob" in names and "Acme" not in names        # persons only
+    assert people == sorted(people, key=lambda p: -p["count"])
+
+
+def test_top_people_limit(conn):
+    for i in range(5):
+        _add(conn, "US", entities=[{"name": f"P{i}", "type": "person", "identity": "x"}])
+    assert len(country_detail.top_people(conn, "US", limit=3)) == 3
+
+
+def test_top_topics_counts_and_badges(conn):
+    # current window 2026-06-15..2026-06-16
+    for _ in range(3):
+        _add(conn, "US", category="politics", first_seen="2026-06-15T12:00:00Z")
+    _add(conn, "US", category="sport", first_seen="2026-06-15T12:00:00Z")
+    # previous equal-length window 2026-06-13..2026-06-14
+    _add(conn, "US", category="politics", first_seen="2026-06-13T12:00:00Z")
+    _add(conn, "US", category="weather", first_seen="2026-06-13T12:00:00Z")
+
+    topics = country_detail.top_topics(conn, "US",
+                                       since="2026-06-15", until="2026-06-16")
+
+    assert [t["category"] for t in topics] == ["politics", "sport"]  # desc, weather out of window
+    by = {t["category"]: t for t in topics}
+    assert by["politics"]["count"] == 3
+    assert by["politics"]["badge"] == "up"     # 3 vs prev 1  (>= 1.5x)
+    assert by["sport"]["badge"] == "new"       # absent in previous window
+
+
+def test_prev_period_is_equal_length_and_immediately_before(conn):
+    assert country_detail._prev_period("2026-06-15", "2026-06-16") == ("2026-06-13", "2026-06-14")
+    assert country_detail._prev_period("2026-06-10", "2026-06-10") == ("2026-06-09", "2026-06-09")
