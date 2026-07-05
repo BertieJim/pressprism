@@ -6,8 +6,193 @@
 <title>Country · Press Prism</title>
 <link rel="icon" type="image/svg+xml" href="/static/logo.svg">
 <link rel="stylesheet" href="/static/theme.css">
+<style>
+  a { color: var(--accent); }
+  header { padding: 20px 28px 10px; display: flex; align-items: center;
+           gap: 14px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+  header .back { text-decoration: none; color: var(--dim); font-size: 14px; }
+  header .back:hover { color: var(--accent); }
+  h1 { font-size: 22px; margin: 0; display: flex; align-items: center; gap: 10px; }
+  #pulse { color: var(--dim); font-size: 13.5px; margin: 2px 0 0; width: 100%; }
+  #authbox { margin-left: auto; font-size: 13px; color: var(--dim); }
+  #authbox a, #authbox button { color: var(--accent); background: none; border: none;
+    cursor: pointer; font: inherit; }
+  main { max-width: 1040px; margin: 0 auto; padding: 18px 28px 60px; }
+  .period { display: flex; align-items: center; gap: 10px; margin: 6px 0 22px;
+            flex-wrap: wrap; }
+  .period .units button { background: var(--panel); color: var(--text);
+    border: 1px solid var(--line); padding: 6px 14px; cursor: pointer; font-size: 14px; }
+  .period .units button:first-child { border-radius: 8px 0 0 8px; }
+  .period .units button:last-child { border-radius: 0 8px 8px 0; }
+  .period .units button.active { background: var(--accent); color: #08111d;
+    border-color: var(--accent); font-weight: 600; }
+  .period .step { background: var(--panel); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; width: 34px; height: 34px; cursor: pointer; font-size: 16px; }
+  .period .step:disabled { opacity: .4; cursor: default; }
+  #plabel { font-size: 14px; min-width: 190px; }
+  section { margin-bottom: 34px; }
+  section > h2 { font-size: 15px; color: var(--dim); text-transform: uppercase;
+    letter-spacing: .4px; margin: 0 0 12px; font-weight: 600; }
+  .empty { color: var(--dim); font-style: italic; }
+  .paynote { background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 12px; color: var(--dim); font-size: 13px; margin-bottom: 16px; display: none; }
+</style>
 </head>
 <body>
-<h1>Country detail</h1>
+<header>
+  <a class="back" href="/">← Press Prism</a>
+  <h1 id="title">…</h1>
+  <div id="pulse"></div>
+  <div id="authbox"></div>
+</header>
+
+<main>
+  <div class="period">
+    <div class="units" id="units">
+      <button data-u="day">Day</button>
+      <button data-u="week">Week</button>
+      <button data-u="month">Month</button>
+    </div>
+    <button class="step" id="prev" title="Previous period">◀</button>
+    <span id="plabel"></span>
+    <button class="step" id="next" title="Next period">▶</button>
+  </div>
+
+  <div class="paynote" id="paynote"></div>
+
+  <section id="graphsec"><h2>Mention graph</h2><div id="graph"></div></section>
+  <section id="peoplesec"><h2>Top people</h2><div id="people"></div></section>
+  <section id="topicsec"><h2>Top topics</h2><div id="topics"></div></section>
+  <section id="hlsec"><h2>Headlines by day</h2><div id="headlines"></div></section>
+</main>
+
+<script src="/static/d3.v7.min.js"></script>
+<script>
+const CODE = (location.pathname.split('/').pop() || '').toUpperCase();
+let PERIOD = {unit: 'week', anchor: new Date()};
+let ACCESS = null;      // from /api/auth/me
+let OVERVIEW = null;    // this country's row from /api/overview
+
+function esc(s) {
+  return (s || '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+function flag(code) {
+  if (!/^[A-Z]{2}$/.test(code) || code === 'XK') return '🏳️';
+  return String.fromCodePoint(...[...code].map(c => 0x1F1A5 + c.charCodeAt(0)));
+}
+function isoDay(d) {
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+// ---- period math (week is Monday-based, matching /api/trends %W) ----
+function mondayOf(d) {
+  const x = new Date(d); const dow = (x.getDay() + 6) % 7;   // Mon=0..Sun=6
+  x.setDate(x.getDate() - dow); return x;
+}
+function periodRange() {
+  const a = PERIOD.anchor;
+  if (PERIOD.unit === 'day') {
+    const s = isoDay(a);
+    return {since: s, until: s, label: a.toLocaleDateString(undefined,
+      {year: 'numeric', month: 'short', day: 'numeric'})};
+  }
+  if (PERIOD.unit === 'week') {
+    const mon = mondayOf(a), sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+    return {since: isoDay(mon), until: isoDay(sun),
+      label: 'Week of ' + mon.toLocaleDateString(undefined, {month: 'short', day: 'numeric'}) +
+             ' – ' + sun.toLocaleDateString(undefined, {month: 'short', day: 'numeric'})};
+  }
+  const first = new Date(a.getFullYear(), a.getMonth(), 1);
+  const last = new Date(a.getFullYear(), a.getMonth() + 1, 0);
+  return {since: isoDay(first), until: isoDay(last),
+    label: a.toLocaleDateString(undefined, {year: 'numeric', month: 'long'})};
+}
+function step(delta) {
+  const a = PERIOD.anchor;
+  if (PERIOD.unit === 'day') a.setDate(a.getDate() + delta);
+  else if (PERIOD.unit === 'week') a.setDate(a.getDate() + 7 * delta);
+  else a.setMonth(a.getMonth() + delta);
+  PERIOD.anchor = new Date(a);
+  refresh();
+}
+function setUnit(u) {
+  PERIOD.unit = u;
+  document.querySelectorAll('#units button').forEach(b =>
+    b.classList.toggle('active', b.dataset.u === u));
+  refresh();
+}
+
+function qs() {
+  const r = periodRange();
+  return `since=${r.since}&until=${r.until}`;
+}
+
+// Informational paywall note (server still enforces the clamp regardless).
+function renderPayNote() {
+  const el = document.getElementById('paynote');
+  const r = periodRange();
+  if (ACCESS && ACCESS.paywall_enabled && !ACCESS.is_paid && !ACCESS.logged_in) {
+    const floor = new Date(Date.now() - (ACCESS.free_window_days - 1) * 86400000);
+    if (r.since < isoDay(floor)) {
+      el.style.display = 'block';
+      el.innerHTML = `Showing only the last ${ACCESS.free_window_days} days. ` +
+        `<a href="/">Sign in</a> to see the full history.`;
+      return;
+    }
+  }
+  el.style.display = 'none';
+}
+
+// Section loaders — Tasks 6-7 replace these bodies.
+function loadGraph() {}
+function loadPeople() {}
+function loadTopics() {}
+function loadHeadlines() {}
+
+function refresh() {
+  document.getElementById('plabel').textContent = periodRange().label;
+  const today = isoDay(new Date());
+  document.getElementById('next').disabled = periodRange().until >= today;
+  renderPayNote();
+  loadGraph(); loadPeople(); loadTopics(); loadHeadlines();
+}
+
+async function renderAuth() {
+  try { ACCESS = await fetch('/api/auth/me').then(r => r.json()); }
+  catch (e) { ACCESS = {logged_in: false}; }
+  const box = document.getElementById('authbox');
+  if (ACCESS.logged_in) {
+    box.innerHTML = `${esc(ACCESS.email)} · <button id="logout">Log out</button>`;
+    document.getElementById('logout').onclick = async () => {
+      await fetch('/api/auth/logout', {method: 'POST'}); location.reload();
+    };
+  } else {
+    box.innerHTML = `<a href="/">Sign in ↗</a>`;
+  }
+  renderPayNote();
+}
+
+async function loadHeader() {
+  document.getElementById('title').innerHTML = `${flag(CODE)} <span id="cname">${CODE}</span>`;
+  try {
+    const data = await fetch('/api/overview').then(r => r.json());
+    OVERVIEW = (data.countries || []).find(c => c.code === CODE);
+    if (OVERVIEW) {
+      document.getElementById('cname').textContent = OVERVIEW.country;
+      document.title = `${OVERVIEW.country} · Press Prism`;
+      document.getElementById('pulse').textContent = OVERVIEW.pulse || '';
+    }
+  } catch (e) { /* header still shows the code */ }
+}
+
+// ---- wire up ----
+document.querySelectorAll('#units button').forEach(b =>
+  b.onclick = () => setUnit(b.dataset.u));
+document.getElementById('prev').onclick = () => step(-1);
+document.getElementById('next').onclick = () => step(1);
+setUnit('week');
+loadHeader();
+renderAuth();
+</script>
 </body>
 </html>
