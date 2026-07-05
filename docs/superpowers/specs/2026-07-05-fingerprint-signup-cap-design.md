@@ -65,10 +65,9 @@ case.
    - new, `fingerprint` missing/empty → skip the cap check entirely (nothing
      to count against) and create the row as today.
    - new, `fingerprint` present → `count(*) WHERE fingerprint = ? AND
-     email_verified = 1`; if `>= 5`, return HTTP 429
-     `{"error": "device_signup_limit"}` with a user-facing message ("Too many
-     accounts have already been created from this device."); otherwise
-     create the row and continue as today.
+     email_verified = 1`; if `>= 5`, return HTTP 429 with FastAPI's default
+     `{"detail": "..."}` body ("Too many accounts have already been created
+     from this device."); otherwise create the row and continue as today.
 
 4. **`verify`** (`headlines/auth.py`) — before flipping `email_verified` for
    a not-yet-verified row, re-run the same count query against *other* rows

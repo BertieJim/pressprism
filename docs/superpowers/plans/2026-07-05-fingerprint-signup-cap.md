@@ -242,14 +242,22 @@ def test_request_link_ignores_cap_for_existing_email(client):
 
 
 def test_verify_blocks_race_where_all_requested_before_any_verified(client):
+    # Fixture caps at 2 verified per fingerprint. Request all three BEFORE any
+    # of them verify (all succeed — 0 verified so far each time), then verify
+    # them in order: the first two fit under the cap, the third is the one
+    # the race would otherwise let through if verify didn't re-check.
     r1 = _request_link(client, "a@example.com", "fp1")
     r2 = _request_link(client, "b@example.com", "fp1")
+    r3 = _request_link(client, "c@example.com", "fp1")
     token1 = r1.json()["dev_magic_link"].split("token=")[1]
     token2 = r2.json()["dev_magic_link"].split("token=")[1]
+    token3 = r3.json()["dev_magic_link"].split("token=")[1]
     resp1 = client.get("/api/auth/verify", params={"token": token1}, follow_redirects=False)
     resp2 = client.get("/api/auth/verify", params={"token": token2}, follow_redirects=False)
+    resp3 = client.get("/api/auth/verify", params={"token": token3}, follow_redirects=False)
     assert resp1.headers["location"] == "/?auth=ok"
-    assert resp2.headers["location"] == "/?auth=limit"
+    assert resp2.headers["location"] == "/?auth=ok"
+    assert resp3.headers["location"] == "/?auth=limit"
 
 
 def test_missing_fingerprint_is_uncapped(client):
