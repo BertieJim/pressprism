@@ -134,16 +134,16 @@ def overview(since: str = None, until: str = None,
 
 
 @app.get("/api/country/{code}")
-def country(code: str, limit: int = 100, since: str = None, until: str = None,
+def country(code: str, limit: int = 100, offset: int = 0, since: str = None, until: str = None,
             user: dict = Depends(auth.current_user)):
     since, until, _ = auth.clamp_window(since, until, auth.user_is_paid(user))
     conn = db.connect()
     where, params = _window_sql(since, until)
     rows = [dict(r) for r in conn.execute(f"""
         SELECT * FROM headlines WHERE code = ? AND {where}
-        ORDER BY first_seen DESC, id DESC LIMIT ?
-    """, [code.upper()] + params + [limit])]
-    if not rows:
+        ORDER BY first_seen DESC, id DESC LIMIT ? OFFSET ?
+    """, [code.upper()] + params + [limit, offset])]
+    if not rows and offset == 0:
         raise HTTPException(404, f"no headlines for {code}")
     for r in rows:
         r["entities"] = json.loads(r.get("entities") or "[]")

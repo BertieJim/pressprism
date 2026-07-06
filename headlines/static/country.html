@@ -63,6 +63,9 @@
   .hl .chip { background: var(--panel2); border: 1px solid var(--line); color: var(--dim);
     border-radius: 999px; padding: 1px 9px; font-size: 11.5px; }
   .hl .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .loadmore { display: block; margin: 16px auto 0; background: var(--panel); color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 18px; cursor: pointer; font-size: 14px; }
+  .loadmore:hover { border-color: var(--accent); }
 </style>
 </head>
 <body>
@@ -282,23 +285,42 @@ async function loadTopics() {
     </div>`).join('');
 }
 
+const HL_LIMIT = 200;
+let hlOffset = 0, hlRows = [], hlToken = 0;
+
 async function loadHeadlines() {
-  const host = document.getElementById('headlines');
-  host.innerHTML = '<div class="empty">loading…</div>';
+  const token = ++hlToken;          // invalidates any older in-flight load
+  hlOffset = 0; hlRows = [];
+  document.getElementById('headlines').innerHTML = '<div class="empty">loading…</div>';
+  await fetchHeadlinePage(token);
+}
+
+async function fetchHeadlinePage(token) {
   let d;
-  try { d = await fetch(`/api/country/${CODE}?${qs()}&limit=200`).then(r => r.json()); }
-  catch (e) { host.innerHTML = '<div class="empty">No headlines this period.</div>'; return; }
+  try { d = await fetch(`/api/country/${CODE}?${qs()}&limit=${HL_LIMIT}&offset=${hlOffset}`).then(r => r.json()); }
+  catch (e) { d = {headlines: []}; }
+  if (token !== hlToken) return;     // a newer period load has superseded this one
+  const rows = d.headlines || [];
+  hlRows = hlRows.concat(rows);
+  hlOffset += rows.length;
+  renderHeadlines(rows.length === HL_LIMIT, token);
+}
+
+function renderHeadlines(maybeMore, token) {
+  const host = document.getElementById('headlines');
+  // Group by LOCAL day so headers line up with the (local) period math above,
+  // not the UTC date embedded in first_seen.
   const byDay = {};
-  (d.headlines || []).forEach(h => {
-    // Group by LOCAL day so headers line up with the (local) period math above,
-    // not the UTC date embedded in first_seen.
+  hlRows.forEach(h => {
     const day = h.first_seen ? isoDay(new Date(h.first_seen)) : '—';
     (byDay[day] = byDay[day] || []).push(h);
   });
   const days = Object.keys(byDay).sort().reverse();
   if (!days.length) { host.innerHTML = '<div class="empty">No headlines this period.</div>'; return; }
   host.innerHTML = days.map(day => `
-    <div class="day"><h3>${day}</h3>${byDay[day].map(h => `
+    <div class="day"><h3>${day}</h3>${byDay[day].map(h => {
+      const u = safeUrl(h.source_url);
+      return `
       <div class="hl">
         <div>${esc(h.english || h.original)}</div>
         ${h.english && h.original !== h.english ? `<div class="orig">${esc(h.original)}</div>` : ''}
@@ -306,10 +328,16 @@ async function loadHeadlines() {
           <span class="dot" style="background:${TONE_COLOR[h.tone] || 'var(--neu)'}"></span>
           <span class="chip">${esc(h.category || '?')}</span>
           ${h.frame ? `<span class="chip">${esc(h.frame)}</span>` : ''}
-          ${safeUrl(h.source_url) ? `<a class="chip" href="${esc(safeUrl(h.source_url))}" target="_blank" rel="noopener">${esc(h.outlet)} ↗</a>`
-                         : `<span class="chip">${esc(h.outlet)}</span>`}
+          ${u ? `<a class="chip" href="${esc(u)}" target="_blank" rel="noopener">${esc(h.outlet)} ↗</a>`
+              : `<span class="chip">${esc(h.outlet)}</span>`}
         </div>
-      </div>`).join('')}</div>`).join('');
+      </div>`;
+    }).join('')}</div>`).join('')
+    + (maybeMore ? `<button class="loadmore" id="loadmore">Load more</button>` : '');
+  if (maybeMore) document.getElementById('loadmore').onclick = () => {
+    document.getElementById('loadmore').textContent = 'loading…';
+    fetchHeadlinePage(token);
+  };
 }
 
 function refresh() {

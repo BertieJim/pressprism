@@ -186,3 +186,24 @@ def test_country_page_route(monkeypatch, tmp_path):
     assert ok.status_code == 200 and "text/html" in ok.headers["content-type"]
     assert client.get("/country/XXX").status_code == 404   # not 2 letters
     db._local.conn = None
+
+
+def test_country_offset_paging(monkeypatch, tmp_path):
+    monkeypatch.setenv("NO_SCHEDULER", "1")
+    monkeypatch.setattr(db, "DB_FILE", tmp_path / "headlines.db")
+    db._local.conn = None
+    c = db.connect()
+    for i in range(5):
+        _add(c, "US", first_seen=f"2026-06-15T12:00:0{i}Z")
+    from headlines import server
+    client = TestClient(server.app)
+    p1 = client.get("/api/country/US", params={"limit": 2, "offset": 0}).json()
+    p2 = client.get("/api/country/US", params={"limit": 2, "offset": 2}).json()
+    assert len(p1["headlines"]) == 2 and len(p2["headlines"]) == 2
+    assert {h["id"] for h in p1["headlines"]}.isdisjoint({h["id"] for h in p2["headlines"]})
+    # offset past the end → 200 with empty list (NOT 404), so "load more" can stop cleanly
+    past = client.get("/api/country/US", params={"limit": 2, "offset": 99})
+    assert past.status_code == 200 and past.json()["headlines"] == []
+    # first page empty for an unknown country still 404 (unchanged drawer contract)
+    assert client.get("/api/country/ZZ", params={"offset": 0}).status_code == 404
+    db._local.conn = None
