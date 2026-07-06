@@ -347,14 +347,16 @@ function flag(code) {
 function esc(s) {
   return (s || '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 }
+function safeUrl(u) { return /^https?:\/\//i.test(u || '') ? u : null; }
 
 // Outlet as a link to the original article when we captured one, else plain.
 // `chip` renders the pill form (drawer tag row); otherwise an inline link.
 function outletTag(h, chip) {
   const label = esc(h.outlet);
-  if (!h.source_url) return chip ? `<span class="chip">${label}</span>` : label;
+  const url = safeUrl(h.source_url);
+  if (!url) return chip ? `<span class="chip">${label}</span>` : label;
   const cls = chip ? 'chip src' : 'srclink';
-  return `<a class="${cls}" href="${esc(h.source_url)}" target="_blank" rel="noopener"` +
+  return `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener"` +
     ` title="Open on ${label}">${label} ↗</a>`;
 }
 

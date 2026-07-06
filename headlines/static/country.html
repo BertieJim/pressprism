@@ -105,6 +105,7 @@ let OVERVIEW = null;    // this country's row from /api/overview
 function esc(s) {
   return (s || '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 }
+function safeUrl(u) { return /^https?:\/\//i.test(u || '') ? u : null; }
 function flag(code) {
   if (!/^[A-Z]{2}$/.test(code) || code === 'XK') return '🏳️';
   return String.fromCodePoint(...[...code].map(c => 0x1F1A5 + c.charCodeAt(0)));
@@ -305,7 +306,7 @@ async function loadHeadlines() {
           <span class="dot" style="background:${TONE_COLOR[h.tone] || 'var(--neu)'}"></span>
           <span class="chip">${esc(h.category || '?')}</span>
           ${h.frame ? `<span class="chip">${esc(h.frame)}</span>` : ''}
-          ${h.source_url ? `<a class="chip" href="${esc(h.source_url)}" target="_blank" rel="noopener">${esc(h.outlet)} ↗</a>`
+          ${safeUrl(h.source_url) ? `<a class="chip" href="${esc(safeUrl(h.source_url))}" target="_blank" rel="noopener">${esc(h.outlet)} ↗</a>`
                          : `<span class="chip">${esc(h.outlet)}</span>`}
         </div>
       </div>`).join('')}</div>`).join('');
