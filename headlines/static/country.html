@@ -334,10 +334,10 @@ function renderHeadlines(maybeMore, token) {
       </div>`;
     }).join('')}</div>`).join('')
     + (maybeMore ? `<button class="loadmore" id="loadmore">Load more</button>` : '');
-  if (maybeMore) document.getElementById('loadmore').onclick = () => {
-    document.getElementById('loadmore').textContent = 'loading…';
-    fetchHeadlinePage(token);
-  };
+  if (maybeMore) {
+    const btn = document.getElementById('loadmore');
+    btn.onclick = () => { btn.disabled = true; btn.textContent = 'loading…'; fetchHeadlinePage(token); };
+  }
 }
 
 function refresh() {
