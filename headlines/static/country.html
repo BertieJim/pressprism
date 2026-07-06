@@ -8,102 +8,249 @@
 <link rel="stylesheet" href="/static/theme.css">
 <style>
   a { color: var(--accent); }
-  header { padding: 20px 28px 10px; display: flex; align-items: center;
-           gap: 14px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
-  header .back { text-decoration: none; color: var(--dim); font-size: 14px; }
+
+  /* ---- header ---- */
+  header { padding: 18px 28px 14px; border-bottom: 1px solid var(--line);
+           display: grid; grid-template-columns: 1fr auto; gap: 2px 14px;
+           align-items: center; }
+  header .back { text-decoration: none; color: var(--dim); font-size: 13px;
+                 grid-column: 1; }
   header .back:hover { color: var(--accent); }
-  h1 { font-size: 22px; margin: 0; display: flex; align-items: center; gap: 10px; }
-  #pulse { color: var(--dim); font-size: 13.5px; margin: 2px 0 0; width: 100%; }
-  #authbox { margin-left: auto; font-size: 13px; color: var(--dim); }
+  #authbox { grid-column: 2; grid-row: 1; font-size: 13px; color: var(--dim);
+             justify-self: end; }
   #authbox a, #authbox button { color: var(--accent); background: none; border: none;
     cursor: pointer; font: inherit; }
-  main { max-width: 1040px; margin: 0 auto; padding: 18px 28px 60px; }
-  .period { display: flex; align-items: center; gap: 10px; margin: 6px 0 22px;
+  h1 { font-size: 26px; margin: 2px 0 0; display: flex; align-items: center;
+       gap: 12px; grid-column: 1 / -1; letter-spacing: .2px; }
+  h1 .cflag { font-size: 30px; line-height: 1; }
+  #pulse { color: var(--dim); font-size: 13.5px; margin: 2px 0 0; max-width: 88ch;
+           grid-column: 1 / -1; }
+
+  main { max-width: 1100px; margin: 0 auto; padding: 18px 28px 60px; }
+
+  /* ---- view tabs ---- */
+  .tabs { display: inline-flex; gap: 4px; background: var(--panel);
+          border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
+  .tab { border: none; background: none; color: var(--dim); padding: 7px 18px;
+         border-radius: 7px; font-size: 14.5px; cursor: pointer; font-weight: 600;
+         transition: color .15s, background .15s; }
+  .tab:hover { color: var(--text); }
+  .tab.active { background: var(--panel2); color: var(--text);
+                box-shadow: inset 0 0 0 1px var(--line); }
+  #viewtabs { margin-bottom: 18px; }
+
+  /* ---- day strip ---- */
+  .striprow { display: flex; align-items: stretch; gap: 8px; margin-bottom: 16px; }
+  .scrollbtn { flex: 0 0 30px; background: var(--panel); color: var(--dim);
+    border: 1px solid var(--line); border-radius: 10px; cursor: pointer;
+    font-size: 15px; transition: color .15s, border-color .15s; }
+  .scrollbtn:hover { color: var(--text); border-color: var(--accent); }
+  #daystrip { display: flex; gap: 8px; overflow-x: auto; scroll-behavior: smooth;
+              scrollbar-width: thin; scrollbar-color: var(--line) transparent;
+              padding: 2px; flex: 1; }
+  .daychip { flex: 0 0 auto; min-width: 84px; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px 7px;
+    cursor: pointer; text-align: left; color: var(--text); font: inherit;
+    transition: border-color .15s, background .15s, transform .1s; }
+  .daychip:hover { border-color: var(--accent); }
+  .daychip.sel { border-color: var(--accent); background: #14243c;
+                 box-shadow: 0 0 0 1px var(--accent) inset; }
+  .daychip .dow { display: block; font-size: 10.5px; color: var(--dim);
+    text-transform: uppercase; letter-spacing: .6px; }
+  .daychip.sel .dow { color: var(--accent); }
+  .daychip .dt { display: block; font-size: 14.5px; font-weight: 650; margin: 1px 0 2px; }
+  .daychip .n { display: block; font-size: 11.5px; color: var(--dim);
+                font-variant-numeric: tabular-nums; }
+  .daychip.zero { opacity: .5; }
+  .daychip.zero:hover { opacity: .8; }
+  .microbar { display: flex; gap: 2px; height: 3px; margin-top: 5px;
+              border-radius: 2px; overflow: hidden; }
+  .microbar i { height: 100%; border-radius: 2px; }
+  .daychip.lock { display: flex; align-items: center; gap: 8px; color: var(--dim);
+                  min-width: 0; padding: 8px 14px; text-decoration: none; }
+  .daychip.lock:hover { color: var(--accent); }
+
+  /* ---- day summary ---- */
+  #daysummary { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap;
+                margin: 0 2px 10px; }
+  #daysummary .dslabel { font-size: 17px; font-weight: 650; }
+  #daysummary .dscount { color: var(--dim); font-size: 13.5px; }
+  #daysummary .tonebar { display: inline-flex; gap: 2px; height: 6px; width: 120px;
+    border-radius: 3px; overflow: hidden; align-self: center; }
+  #daysummary .tonebar i { height: 100%; border-radius: 3px; }
+  #daysummary .tlegend { color: var(--dim); font-size: 12px;
+                         font-variant-numeric: tabular-nums; }
+  #daysummary .tlegend b { color: var(--text); font-weight: 600; }
+
+  /* ---- headline list ---- */
+  .stale { opacity: .45; pointer-events: none; transition: opacity .15s; }
+  .hl { padding: 9px 10px; border-bottom: 1px solid var(--line); border-radius: 8px; }
+  .hl:hover { background: var(--panel); }
+  .hl .en { font-size: 15px; }
+  .hl .orig { color: var(--dim); font-size: 12.5px; margin-top: 2px; }
+  .hl .tags { display: flex; gap: 6px; margin-top: 5px; flex-wrap: wrap;
+              align-items: center; }
+  .hl .time { color: var(--dim); font-size: 11.5px; margin-left: auto;
+              font-variant-numeric: tabular-nums; }
+  .chip { background: var(--panel2); border: 1px solid var(--line); color: var(--dim);
+    border-radius: 999px; padding: 1px 9px; font-size: 11.5px; text-decoration: none; }
+  a.chip:hover { color: var(--accent); border-color: var(--accent); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block;
+         flex-shrink: 0; }
+  .empty { color: var(--dim); font-style: italic; padding: 18px 4px; }
+  .loadmore { display: block; margin: 18px auto 0; background: var(--panel);
+    color: var(--text); border: 1px solid var(--line); border-radius: 10px;
+    padding: 9px 22px; cursor: pointer; font-size: 14px; }
+  .loadmore:hover { border-color: var(--accent); }
+  .paynote { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 9px 14px; color: var(--dim); font-size: 13px; margin: 0 0 14px; display: none; }
+
+  /* ---- analysis ---- */
+  .period { display: flex; align-items: center; gap: 12px; margin: 0 0 18px;
             flex-wrap: wrap; }
-  .period .units button { background: var(--panel); color: var(--text);
-    border: 1px solid var(--line); padding: 6px 14px; cursor: pointer; font-size: 14px; }
-  .period .units button:first-child { border-radius: 8px 0 0 8px; }
-  .period .units button:last-child { border-radius: 0 8px 8px 0; }
-  .period .units button.active { background: var(--accent); color: #08111d;
-    border-color: var(--accent); font-weight: 600; }
-  .period .step { background: var(--panel); color: var(--text); border: 1px solid var(--line);
-    border-radius: 8px; width: 34px; height: 34px; cursor: pointer; font-size: 16px; }
-  .period .step:disabled { opacity: .4; cursor: default; }
-  #plabel { font-size: 14px; min-width: 190px; }
-  section { margin-bottom: 34px; }
-  section > h2 { font-size: 15px; color: var(--dim); text-transform: uppercase;
-    letter-spacing: .4px; margin: 0 0 12px; font-weight: 600; }
-  .empty { color: var(--dim); font-style: italic; }
-  .paynote { background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
-    padding: 8px 12px; color: var(--dim); font-size: 13px; margin-bottom: 16px; display: none; }
-  #graph svg { width: 100%; height: 460px; display: block; }
-  #graph .node circle { stroke: var(--line); cursor: pointer; }
-  #graph .node.focus circle { stroke: var(--accent); stroke-width: 2; cursor: default; }
-  #graph .node text { fill: var(--text); font-size: 12px; text-anchor: middle;
-    pointer-events: none; font-weight: 600; }
-  #graph .edge { fill: none; }
-  .glegend { display: flex; gap: 18px; font-size: 12px; color: var(--dim);
-    margin-bottom: 8px; flex-wrap: wrap; }
-  .glegend i { display: inline-block; width: 16px; height: 3px; vertical-align: middle;
-    margin-right: 5px; border-radius: 2px; }
-  .rowitem { display: flex; align-items: baseline; gap: 8px; padding: 5px 0;
-    border-bottom: 1px solid var(--line); }
-  .rowitem .n { margin-left: auto; color: var(--dim); font-size: 12px; }
+  .period .step { background: var(--panel); color: var(--text);
+    border: 1px solid var(--line); border-radius: 9px; width: 34px; height: 34px;
+    cursor: pointer; font-size: 15px; transition: border-color .15s; }
+  .period .step:hover:not(:disabled) { border-color: var(--accent); }
+  .period .step:disabled { opacity: .35; cursor: default; }
+  #plabel { font-size: 14.5px; font-weight: 600; min-width: 200px; }
+  .panel { background: var(--panel); border: 1px solid var(--line);
+           border-radius: 14px; padding: 16px 18px 18px; margin-bottom: 20px; }
+  .panel > h2 { font-size: 13px; color: var(--dim); text-transform: uppercase;
+    letter-spacing: .6px; margin: 0 0 12px; font-weight: 650; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .cols > .panel { min-width: 0; }
+
+  /* ---- mention graph ---- */
+  #graphpanel { padding-bottom: 10px; }
+  .glegend { display: flex; gap: 8px 16px; font-size: 12px; color: var(--dim);
+             margin-bottom: 6px; flex-wrap: wrap; align-items: center; }
+  .glegend .sw { display: inline-block; width: 16px; height: 3px;
+                 vertical-align: middle; margin-right: 6px; border-radius: 2px; }
+  .glegend .hint { margin-left: auto; font-size: 11.5px; opacity: .8; }
+  #graph { position: relative; }
+  #graph svg { width: 100%; height: 540px; display: block; touch-action: none;
+               background: radial-gradient(ellipse 70% 60% at 50% 42%,
+                 rgba(77,163,255,.05), transparent 70%); border-radius: 10px; }
+  #graph .edge { fill: none; transition: opacity .15s; pointer-events: none; }
+  #graph .edgehit { fill: none; stroke: transparent; pointer-events: stroke; }
+  #graph .edge.faded, #graph .node.faded, #graph .ecount.faded { opacity: .08; }
+  #graph .node { cursor: grab; }
+  #graph .node.dragging { cursor: grabbing; }
+  #graph .node circle.body { stroke: #33405a; stroke-width: 1.25px;
+                             transition: stroke .15s; }
+  #graph .node:hover circle.body { stroke: var(--accent); }
+  #graph .node.focus circle.body { stroke: var(--accent); stroke-width: 2px;
+    filter: drop-shadow(0 0 14px rgba(77,163,255,.35)); }
+  #graph .nlabel { fill: var(--text); font-weight: 600; text-anchor: middle;
+    pointer-events: none; paint-order: stroke; stroke: #0e1116;
+    stroke-width: 3.5px; stroke-linejoin: round; }
+  #graph .ecount { font-size: 10.5px; font-weight: 700; text-anchor: middle;
+    pointer-events: none; paint-order: stroke; stroke: #0e1116; stroke-width: 3px; }
+  #gtip { position: absolute; pointer-events: none; background: var(--panel2);
+    border: 1px solid var(--line); border-radius: 8px; padding: 7px 11px;
+    font-size: 12.5px; max-width: 260px; display: none; z-index: 5;
+    box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+  #gtip b { display: block; font-size: 13px; }
+  #gtip .d { color: var(--dim); font-size: 11.5px; margin-top: 2px; }
+  .gempty { color: var(--dim); text-align: center; padding: 70px 20px;
+            font-size: 14px; }
+  .gempty .big { font-size: 30px; display: block; margin-bottom: 8px;
+                 filter: grayscale(.4); opacity: .7; }
+
+  /* ---- people & topics ---- */
+  .rowitem { position: relative; display: flex; align-items: baseline; gap: 8px;
+             padding: 6px 8px; border-radius: 7px; overflow: hidden; }
+  .rowbar { position: absolute; inset: 3px auto 3px 0; border-radius: 6px;
+    background: linear-gradient(90deg, rgba(77,163,255,.14), rgba(77,163,255,.02));
+    z-index: 0; }
+  .rowitem > span { position: relative; z-index: 1; }
   .rowitem .who { font-weight: 600; }
-  .rowitem .id { color: var(--dim); font-size: 12.5px; }
-  .badge { font-size: 11px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); }
+  .rowitem .id { color: var(--dim); font-size: 12.5px; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+  .rowitem .n { margin-left: auto; color: var(--dim); font-size: 12.5px;
+                font-variant-numeric: tabular-nums; }
+  .badge { font-size: 10.5px; padding: 0 7px; border-radius: 999px;
+           border: 1px solid var(--line); flex-shrink: 0; }
   .badge.new { color: #f5b942; border-color: #6a5320; }
   .badge.up { color: var(--pos); border-color: #245c37; }
   .badge.down { color: var(--neg); border-color: #6a2a2a; }
   .badge.same { display: none; }
-  .day h3 { font-size: 13px; color: var(--dim); margin: 18px 0 6px; }
-  .hl { padding: 7px 0; border-bottom: 1px solid var(--line); }
-  .hl .orig { color: var(--dim); font-size: 12.5px; margin-top: 2px; }
-  .hl .tags { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; align-items: center; }
-  .hl .chip { background: var(--panel2); border: 1px solid var(--line); color: var(--dim);
-    border-radius: 999px; padding: 1px 9px; font-size: 11.5px; }
-  .hl .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
-  .loadmore { display: block; margin: 16px auto 0; background: var(--panel); color: var(--text);
-    border: 1px solid var(--line); border-radius: 8px; padding: 8px 18px; cursor: pointer; font-size: 14px; }
-  .loadmore:hover { border-color: var(--accent); }
+
+  @media (max-width: 760px) {
+    header { padding: 14px 16px 12px; }
+    main { padding: 14px 16px 40px; }
+    .cols { grid-template-columns: 1fr; }
+    #graph svg { height: 420px; }
+    #plabel { min-width: 0; }
+  }
 </style>
 </head>
 <body>
 <header>
   <a class="back" href="/">← Press Prism</a>
+  <div id="authbox"></div>
   <h1 id="title">…</h1>
   <div id="pulse"></div>
-  <div id="authbox"></div>
 </header>
 
 <main>
-  <div class="period">
-    <div class="units" id="units">
-      <button data-u="day">Day</button>
-      <button data-u="week">Week</button>
-      <button data-u="month">Month</button>
+  <nav class="tabs" id="viewtabs">
+    <button class="tab active" data-v="headlines">Headlines</button>
+    <button class="tab" data-v="analysis">Analysis</button>
+  </nav>
+
+  <section id="hlview">
+    <div class="striprow">
+      <button class="scrollbtn" id="stripleft" title="Newer days">‹</button>
+      <div id="daystrip"></div>
+      <button class="scrollbtn" id="stripright" title="Older days">›</button>
     </div>
-    <button class="step" id="prev" title="Previous period">◀</button>
-    <span id="plabel"></span>
-    <button class="step" id="next" title="Next period">▶</button>
-  </div>
+    <div id="daysummary"></div>
+    <div class="paynote" id="paynote-h"></div>
+    <div id="headlines"></div>
+  </section>
 
-  <div class="paynote" id="paynote"></div>
+  <section id="anview" hidden>
+    <div class="period">
+      <div class="tabs" id="units">
+        <button class="tab" data-u="day">Day</button>
+        <button class="tab" data-u="week">Week</button>
+        <button class="tab" data-u="month">Month</button>
+      </div>
+      <button class="step" id="prev" title="Previous period">◀</button>
+      <span id="plabel"></span>
+      <button class="step" id="next" title="Next period">▶</button>
+    </div>
+    <div class="paynote" id="paynote-a"></div>
 
-  <section id="graphsec"><h2>Mention graph</h2><div id="graph"></div></section>
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px">
-    <section id="peoplesec"><h2>Top people</h2><div id="people"></div></section>
-    <section id="topicsec"><h2>Top topics</h2><div id="topics"></div></section>
-  </div>
-  <section id="hlsec"><h2>Headlines by day</h2><div id="headlines"></div></section>
+    <section class="panel" id="graphpanel">
+      <h2>Mention graph</h2>
+      <div class="glegend" id="glegend"></div>
+      <div id="graph"><div id="gtip"></div></div>
+    </section>
+
+    <div class="cols">
+      <section class="panel"><h2>Top people</h2><div id="people"></div></section>
+      <section class="panel"><h2>Top topics</h2><div id="topics"></div></section>
+    </div>
+  </section>
 </main>
 
 <script src="/static/d3.v7.min.js"></script>
 <script>
 const CODE = (location.pathname.split('/').pop() || '').toUpperCase();
-let PERIOD = {unit: 'week', anchor: new Date()};
-let ACCESS = null;      // from /api/auth/me
-let OVERVIEW = null;    // this country's row from /api/overview
+let VIEW = 'headlines';
+let PERIOD = {unit: 'day', anchor: new Date()};
+let ACCESS = null;        // from /api/auth/me
+let DAYS = {};            // day -> {count, pos, neg}
+let OLDEST = null;        // oldest day string with data (post-clamp)
+let SELDAY = null;        // selected day in the strip
+let analysisLoaded = false;
+
+const OUT_COLOR = '#3987e5', IN_COLOR = '#c98500', NBR_COLOR = '#55617a';
+const TONE_COLOR = {positive: 'var(--pos)', neutral: 'var(--neu)', negative: 'var(--neg)'};
+const BADGE_LABEL = {new: 'new', up: '▲', down: '▼', same: ''};
 
 function esc(s) {
   return (s || '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -116,6 +263,35 @@ function flag(code) {
 function isoDay(d) {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
+function dayDate(s) { return new Date(s + 'T12:00:00'); }   // noon dodges DST edges
+
+let REGION = null;
+try { REGION = new Intl.DisplayNames(['en'], {type: 'region'}); } catch (e) {}
+function countryName(code, apiName) {
+  if (apiName) return apiName;
+  if (REGION && /^[A-Z]{2}$/.test(code)) {
+    try { const n = REGION.of(code); if (n && n !== code) return n; } catch (e) {}
+  }
+  return code;
+}
+
+// ---- state in the URL hash: #h/<day> or #a/<unit>/<day> ----
+function writeHash() {
+  const s = VIEW === 'analysis'
+    ? `a/${PERIOD.unit}/${isoDay(PERIOD.anchor)}`
+    : (SELDAY ? `h/${SELDAY}` : 'h');
+  history.replaceState(null, '', '#' + s);
+}
+function readHash() {
+  const m = (location.hash || '').slice(1).split('/');
+  if (m[0] === 'a') {
+    VIEW = 'analysis';
+    if (['day', 'week', 'month'].includes(m[1])) PERIOD.unit = m[1];
+    if (/^\d{4}-\d{2}-\d{2}$/.test(m[2] || '')) PERIOD.anchor = dayDate(m[2]);
+  } else if (m[0] === 'h' && /^\d{4}-\d{2}-\d{2}$/.test(m[1] || '')) {
+    SELDAY = m[1];
+  }
+}
 
 // ---- period math (week is Monday-based, matching /api/trends %W) ----
 function mondayOf(d) {
@@ -127,7 +303,7 @@ function periodRange() {
   if (PERIOD.unit === 'day') {
     const s = isoDay(a);
     return {since: s, until: s, label: a.toLocaleDateString(undefined,
-      {year: 'numeric', month: 'short', day: 'numeric'})};
+      {weekday: 'short', year: 'numeric', month: 'short', day: 'numeric'})};
   }
   if (PERIOD.unit === 'week') {
     const mon = mondayOf(a), sun = new Date(mon); sun.setDate(mon.getDate() + 6);
@@ -146,27 +322,23 @@ function step(delta) {
   else if (PERIOD.unit === 'week') a.setDate(a.getDate() + 7 * delta);
   else { a.setDate(1); a.setMonth(a.getMonth() + delta); }
   PERIOD.anchor = new Date(a);
-  refresh();
+  refreshAnalysis();
 }
 function setUnit(u) {
   PERIOD.unit = u;
-  document.querySelectorAll('#units button').forEach(b =>
-    b.classList.toggle('active', b.dataset.u === u));
-  refresh();
+  refreshAnalysis();
 }
-
 function qs() {
   const r = periodRange();
   return `since=${r.since}&until=${r.until}`;
 }
 
 // Informational paywall note (server still enforces the clamp regardless).
-function renderPayNote() {
-  const el = document.getElementById('paynote');
-  const r = periodRange();
-  if (ACCESS && ACCESS.paywall_enabled && !ACCESS.is_paid && !ACCESS.logged_in) {
+function renderPayNote(id, sinceStr) {
+  const el = document.getElementById(id);
+  if (ACCESS && ACCESS.paywall_enabled && !ACCESS.is_paid) {
     const floor = new Date(Date.now() - (ACCESS.free_window_days - 1) * 86400000);
-    if (r.since < isoDay(floor)) {
+    if (sinceStr && sinceStr < isoDay(floor)) {
       el.style.display = 'block';
       el.innerHTML = `Showing only the last ${ACCESS.free_window_days} days. ` +
         `<a href="/">Sign in</a> to see the full history.`;
@@ -176,96 +348,421 @@ function renderPayNote() {
   el.style.display = 'none';
 }
 
-// Section loaders — Tasks 6-7 replace these bodies.
-const OUT_COLOR = '#4da3ff', IN_COLOR = '#f5b942', NBR_COLOR = '#5a6678';
+// =====================  view switching  =====================
+function setView(v, opts) {
+  VIEW = v;
+  document.querySelectorAll('#viewtabs .tab').forEach(b =>
+    b.classList.toggle('active', b.dataset.v === v));
+  document.getElementById('hlview').hidden = v !== 'headlines';
+  document.getElementById('anview').hidden = v !== 'analysis';
+  if (v === 'analysis') {
+    // Anchor the analysis to the day the user was just looking at.
+    if (!opts?.keepAnchor && SELDAY) PERIOD.anchor = dayDate(SELDAY);
+    refreshAnalysis();
+  } else {
+    writeHash();
+  }
+}
 
+// =====================  day strip  =====================
+async function loadDays() {
+  let d = {days: []};
+  try { d = await fetch(`/api/country/${CODE}/days`).then(r => r.json()); }
+  catch (e) { /* strip renders empty-day chips */ }
+  DAYS = {};
+  (d.days || []).forEach(x => { DAYS[x.day] = x; });
+  const list = d.days || [];
+  OLDEST = list.length ? list[list.length - 1].day : null;
+}
+
+function chipHtml(day, today) {
+  const info = DAYS[day] || {count: 0, pos: 0, neg: 0};
+  const dt = dayDate(day);
+  const dow = day === today ? 'Today'
+    : day === isoDay(new Date(Date.now() - 86400000)) ? 'Yesterday'
+    : dt.toLocaleDateString(undefined, {weekday: 'short'});
+  const neu = info.count - info.pos - info.neg;
+  const bar = info.count ? `<span class="microbar">
+      ${info.pos ? `<i style="flex:${info.pos};background:var(--pos)"></i>` : ''}
+      ${neu > 0 ? `<i style="flex:${neu};background:var(--neu)"></i>` : ''}
+      ${info.neg ? `<i style="flex:${info.neg};background:var(--neg)"></i>` : ''}
+    </span>` : '<span class="microbar"></span>';
+  return `<button class="daychip${day === SELDAY ? ' sel' : ''}${info.count ? '' : ' zero'}"
+      data-day="${day}" aria-pressed="${day === SELDAY}">
+    <span class="dow">${dow}</span>
+    <span class="dt">${dt.toLocaleDateString(undefined, {month: 'short', day: 'numeric'})}</span>
+    <span class="n">${info.count} headline${info.count === 1 ? '' : 's'}</span>
+    ${bar}</button>`;
+}
+
+function renderStrip() {
+  const host = document.getElementById('daystrip');
+  const today = isoDay(new Date());
+  const stop = OLDEST || isoDay(new Date(Date.now() - 13 * 86400000));
+  const chips = [];
+  const cur = new Date();
+  for (let i = 0; i < 400; i++) {              // hard cap ≈ 13 months
+    const day = isoDay(cur);
+    chips.push(chipHtml(day, today));
+    if (day <= stop) break;
+    cur.setDate(cur.getDate() - 1);
+  }
+  if (ACCESS && ACCESS.paywall_enabled && !ACCESS.is_paid) {
+    chips.push(`<a class="daychip lock" href="/">🔒 <span>Earlier days —<br>sign in</span></a>`);
+  }
+  host.innerHTML = chips.join('');
+  host.querySelectorAll('button.daychip').forEach(b =>
+    b.onclick = () => selectDay(b.dataset.day));
+}
+
+function selectDay(day, first) {
+  SELDAY = day;
+  document.querySelectorAll('#daystrip .daychip').forEach(b => {
+    const on = b.dataset.day === day;
+    b.classList.toggle('sel', on);
+    if (b.tagName === 'BUTTON') b.setAttribute('aria-pressed', on);
+    if (on && !first) b.scrollIntoView({inline: 'nearest', block: 'nearest'});
+  });
+  renderDaySummary();
+  renderPayNote('paynote-h', day);
+  writeHash();
+  loadHeadlines();
+}
+
+function renderDaySummary() {
+  const host = document.getElementById('daysummary');
+  const info = DAYS[SELDAY] || {count: 0, pos: 0, neg: 0};
+  const neu = info.count - info.pos - info.neg;
+  const label = dayDate(SELDAY).toLocaleDateString(undefined,
+    {weekday: 'long', month: 'long', day: 'numeric'});
+  host.innerHTML = `
+    <span class="dslabel">${label}</span>
+    <span class="dscount">${info.count} headline${info.count === 1 ? '' : 's'}</span>
+    ${info.count ? `<span class="tonebar">
+        ${info.pos ? `<i style="flex:${info.pos};background:var(--pos)"></i>` : ''}
+        ${neu > 0 ? `<i style="flex:${neu};background:var(--neu)"></i>` : ''}
+        ${info.neg ? `<i style="flex:${info.neg};background:var(--neg)"></i>` : ''}
+      </span>
+      <span class="tlegend"><b>${info.pos}</b> positive · <b>${neu}</b> neutral · <b>${info.neg}</b> negative</span>` : ''}`;
+}
+
+// =====================  headlines list  =====================
+const HL_LIMIT = 200;
+let hlOffset = 0, hlRows = [], hlToken = 0;
+
+async function loadHeadlines() {
+  const token = ++hlToken;          // invalidates any older in-flight load
+  hlOffset = 0; hlRows = [];
+  document.getElementById('headlines').classList.add('stale');
+  await fetchHeadlinePage(token);
+}
+
+async function fetchHeadlinePage(token) {
+  let rows = [];
+  try {
+    const r = await fetch(`/api/country/${CODE}?since=${SELDAY}&until=${SELDAY}` +
+                          `&limit=${HL_LIMIT}&offset=${hlOffset}`);
+    if (r.ok) rows = (await r.json()).headlines || [];
+  } catch (e) { /* render what we have */ }
+  if (token !== hlToken) return;     // a newer day selection superseded this one
+  hlRows = hlRows.concat(rows);
+  hlOffset += rows.length;
+  renderHeadlines(rows.length === HL_LIMIT, token);
+}
+
+function renderHeadlines(maybeMore, token) {
+  const host = document.getElementById('headlines');
+  host.classList.remove('stale');
+  if (!hlRows.length) {
+    host.innerHTML = '<div class="empty">No headlines this day.</div>';
+    return;
+  }
+  host.innerHTML = hlRows.map(h => {
+    const u = safeUrl(h.source_url);
+    const t = h.first_seen ? new Date(h.first_seen)
+      .toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) : '';
+    return `
+    <div class="hl">
+      <div class="en">${esc(h.english || h.original)}</div>
+      ${h.english && h.original !== h.english ? `<div class="orig">${esc(h.original)}</div>` : ''}
+      <div class="tags">
+        <span class="dot" style="background:${TONE_COLOR[h.tone] || 'var(--neu)'}"
+              title="${esc(h.tone || 'neutral')}"></span>
+        <span class="chip">${esc(h.category || '?')}</span>
+        ${h.frame ? `<span class="chip">${esc(h.frame)}</span>` : ''}
+        ${u ? `<a class="chip" href="${esc(u)}" target="_blank" rel="noopener">${esc(h.outlet)} ↗</a>`
+            : `<span class="chip">${esc(h.outlet)}</span>`}
+        <span class="time">${t}</span>
+      </div>
+    </div>`;
+  }).join('') +
+  (maybeMore ? `<button class="loadmore" id="loadmore">Load more</button>` : '');
+  if (maybeMore) {
+    const btn = document.getElementById('loadmore');
+    btn.onclick = () => { btn.disabled = true; btn.textContent = 'loading…'; fetchHeadlinePage(token); };
+  }
+}
+
+// =====================  analysis  =====================
+function refreshAnalysis() {
+  document.querySelectorAll('#units .tab').forEach(b =>
+    b.classList.toggle('active', b.dataset.u === PERIOD.unit));
+  const r = periodRange();
+  document.getElementById('plabel').textContent = r.label;
+  document.getElementById('next').disabled = r.until >= isoDay(new Date());
+  renderPayNote('paynote-a', r.since);
+  writeHash();
+  analysisLoaded = true;
+  loadGraph(); loadPeople(); loadTopics();
+}
+
+// ---- mention graph ----
+function wrapName(name, width) {
+  const words = String(name).split(/\s+/);
+  const lines = [''];
+  for (const w of words) {
+    const cur = lines[lines.length - 1];
+    if (cur && (cur + ' ' + w).length > width) lines.push(w);
+    else lines[lines.length - 1] = cur ? cur + ' ' + w : w;
+  }
+  if (lines.length > 3) { lines.length = 3; lines[2] += '…'; }
+  return lines;
+}
+
+let gToken = 0;
 async function loadGraph() {
+  const token = ++gToken;
   const host = document.getElementById('graph');
-  host.innerHTML = '<div class="empty">loading…</div>';
-  let g;
+  host.classList.add('stale');
+  let g = null;
   try { g = await fetch(`/api/country/${CODE}/graph?${qs()}`).then(r => r.json()); }
-  catch (e) { host.innerHTML = '<div class="empty">could not load graph</div>'; return; }
+  catch (e) { /* handled below */ }
+  if (token !== gToken) return;
+  host.classList.remove('stale');
+  host.querySelectorAll('svg, .gempty').forEach(el => el.remove());
+  renderLegend(!!(g && g.nodes && g.nodes.length > 1));
 
-  if (!g.nodes || g.nodes.length <= 1) {
-    host.innerHTML = '<div class="empty">No mentions in this period.</div>';
+  if (!g || !g.nodes || g.nodes.length <= 1) {
+    host.insertAdjacentHTML('beforeend', `<div class="gempty"><span class="big">🌐</span>
+      No cross-border mentions in this period.<br>Try a wider window — Week or Month.</div>`);
     return;
   }
 
-  const W = host.clientWidth || 900, H = 460;
+  const W = host.clientWidth || 960, H = 540;
   const maxW = Math.max(1, ...g.edges.map(e => e.count));
-  const maxWeight = Math.max(1, ...g.nodes.filter(n => !n.focus).map(n => n.weight));
+  const partners = g.nodes.filter(n => !n.focus);
+  const maxWeight = Math.max(1, ...partners.map(n => n.weight));
   const nodeById = {};
   g.nodes.forEach(n => {
-    n.r = n.focus ? 30 : 14 + 16 * Math.sqrt(n.weight / maxWeight);
+    n.displayName = countryName(n.code, n.name);
+    n.r = n.focus ? 42 : 17 + 17 * Math.sqrt(n.weight / maxWeight);
+    n.lines = wrapName(n.displayName, n.focus ? 12 : 13);
+    n.fontSize = n.focus ? 15.5 : (n.r > 26 ? 12.5 : 11.5);
+    n.halfW = Math.max(...n.lines.map(l => l.length)) * n.fontSize * 0.31;
+    n.collideR = Math.max(n.r, n.halfW) + 10;
     nodeById[n.code] = n;
   });
   const links = g.edges.map(e => ({
     source: e.from, target: e.to, count: e.count,
     kind: e.from === CODE ? 'out' : (e.to === CODE ? 'in' : 'nbr'),
   }));
-
-  host.innerHTML =
-    '<div class="glegend">' +
-    `<span><i style="background:${OUT_COLOR}"></i>${esc(CODE)} mentions them</span>` +
-    `<span><i style="background:${IN_COLOR}"></i>they mention ${esc(CODE)}</span>` +
-    '<span>thickness ∝ number of headlines</span></div>';
+  // Direct-label only the biggest flows in each direction (the story), per specs.
+  const topOf = kind => links.filter(l => l.kind === kind)
+    .sort((a, b) => b.count - a.count).slice(0, 2);
+  const labeled = new Set([...topOf('out'), ...topOf('in')]);
 
   const svg = d3.select(host).append('svg').attr('viewBox', `0 0 ${W} ${H}`);
   const defs = svg.append('defs');
-  [['ah-out', OUT_COLOR], ['ah-in', IN_COLOR], ['ah-nbr', NBR_COLOR]].forEach(([id, col]) => {
+  const gFocus = defs.append('radialGradient').attr('id', 'g-focus');
+  gFocus.append('stop').attr('offset', '0%').attr('stop-color', 'rgba(77,163,255,.42)');
+  gFocus.append('stop').attr('offset', '100%').attr('stop-color', 'rgba(77,163,255,.10)');
+  const gNode = defs.append('radialGradient').attr('id', 'g-node');
+  gNode.append('stop').attr('offset', '0%').attr('stop-color', 'rgba(125,155,205,.24)');
+  gNode.append('stop').attr('offset', '100%').attr('stop-color', 'rgba(125,155,205,.07)');
+  [['ah-out', OUT_COLOR], ['ah-in', IN_COLOR]].forEach(([id, col]) => {
     defs.append('marker').attr('id', id).attr('viewBox', '0 0 8 8')
-      .attr('refX', 7).attr('refY', 4).attr('markerWidth', 7).attr('markerHeight', 7)
+      .attr('refX', 7.2).attr('refY', 4)
+      .attr('markerWidth', 9).attr('markerHeight', 9)
+      .attr('markerUnits', 'userSpaceOnUse')     // fixed size — thick edges don't grow arrows
       .attr('orient', 'auto')
-      .append('path').attr('d', 'M0,0 L8,4 L0,8 Z').attr('fill', col);
+      .append('path').attr('d', 'M0,0.6 L7.6,4 L0,7.4 Z').attr('fill', col);
   });
+
+  const edgeW = d => (d.kind === 'nbr' ? 1 + 2.5 * Math.sqrt(d.count / maxW)
+                                       : 1.5 + 5.5 * Math.sqrt(d.count / maxW));
+  const edgeColor = d => d.kind === 'out' ? OUT_COLOR : d.kind === 'in' ? IN_COLOR : NBR_COLOR;
 
   const link = svg.append('g').selectAll('path').data(links).join('path')
     .attr('class', 'edge')
-    .attr('stroke', d => d.kind === 'out' ? OUT_COLOR : d.kind === 'in' ? IN_COLOR : NBR_COLOR)
-    .attr('stroke-opacity', d => d.kind === 'nbr' ? 0.35 : 0.85)
-    .attr('stroke-width', d => (d.kind === 'nbr' ? 1 : 1.5) + 5 * d.count / maxW)
-    .attr('marker-end', d => `url(#ah-${d.kind})`);
-  link.append('title').text(d => `${d.source} → ${d.target}: ${d.count}`);
+    .attr('stroke', edgeColor)
+    .attr('stroke-opacity', d => d.kind === 'nbr' ? 0.22 : 0.8)
+    .attr('stroke-width', edgeW)
+    .attr('stroke-linecap', 'round')
+    .attr('marker-end', d => d.kind === 'nbr' ? null : `url(#ah-${d.kind})`);
+
+  // Fat invisible twins so hovering an edge doesn't require pixel hunting.
+  const hit = svg.append('g').selectAll('path').data(links).join('path')
+    .attr('class', 'edgehit')
+    .attr('stroke-width', d => Math.max(18, edgeW(d) + 10));
+
+  const ecount = svg.append('g').selectAll('text')
+    .data(links.filter(l => labeled.has(l))).join('text')
+    .attr('class', 'ecount').attr('fill', edgeColor)
+    .text(d => d.count);
 
   const node = svg.append('g').selectAll('g').data(g.nodes).join('g')
-    .attr('class', d => 'node' + (d.focus ? ' focus' : ''))
-    .on('click', (e, d) => { if (!d.focus) location.href = '/country/' + d.code; });
-  node.append('circle').attr('r', d => d.r)
-    .attr('fill', d => d.focus ? 'rgba(77,163,255,.30)' : 'rgba(77,163,255,.14)');
-  node.append('text').attr('dy', 4).text(d => d.code);
+    .attr('class', d => 'node' + (d.focus ? ' focus' : ''));
+  node.filter(d => d.focus).append('circle')
+    .attr('class', 'halo').attr('r', d => d.r + 6)
+    .attr('fill', 'none').attr('stroke', 'rgba(77,163,255,.11)').attr('stroke-width', 5);
+  node.append('circle')
+    .attr('class', 'body').attr('r', d => d.r)
+    .attr('fill', d => d.focus ? 'url(#g-focus)' : 'url(#g-node)');
+  node.append('text').attr('class', 'nlabel')
+    .style('font-size', d => d.fontSize + 'px')
+    .each(function (d) {
+      const lh = d.fontSize * 1.18;
+      const y0 = -((d.lines.length - 1) / 2) * lh + d.fontSize * 0.34;
+      d3.select(this).selectAll('tspan').data(d.lines).join('tspan')
+        .attr('x', 0).attr('y', (l, i) => y0 + i * lh).text(l => l);
+    });
 
   const focus = nodeById[CODE];
   focus.fx = W / 2; focus.fy = H / 2;
+  // Seed partners evenly on a ring around the focus (heaviest first, alternating
+  // sides) so the layout starts balanced instead of drifting off one flank.
+  partners.forEach((n, i) => {
+    const ang = (i / partners.length) * 2 * Math.PI - Math.PI / 2;
+    n.x = W / 2 + 235 * Math.cos(ang);
+    n.y = H / 2 + 235 * Math.sin(ang);
+  });
 
   const sim = d3.forceSimulation(g.nodes)
-    .force('link', d3.forceLink(links).id(d => d.code).distance(150).strength(0.4))
-    .force('charge', d3.forceManyBody().strength(-600))
-    .force('collide', d3.forceCollide().radius(d => d.r + 8))
-    .force('center', d3.forceCenter(W / 2, H / 2))
-    .on('tick', () => {
-      link.attr('d', d => edgePath(d.source, d.target, d.kind === 'nbr' ? 6 : 16));
-      node.attr('transform', d => `translate(${d.x},${d.y})`);
-    });
+    .force('link', d3.forceLink(links).id(d => d.code)
+      .distance(d => d.kind === 'nbr' ? 260 : 245)
+      // nbr links are context, not structure — near-zero pull so the partner
+      // clique can't collapse into a blob beside the pinned focus
+      .strength(d => d.kind === 'nbr' ? 0.02 : 0.5))
+    .force('charge', d3.forceManyBody().strength(-950))
+    .force('collide', d3.forceCollide().radius(d => d.collideR).strength(0.9))
+    .force('x', d3.forceX(W / 2).strength(0.055))
+    .force('y', d3.forceY(H / 2).strength(0.085))
+    .on('tick', ticked);
 
-  function edgePath(a, b, off) {
+  function edgePath(d) {
+    const a = d.source, b = d.target, off = d.kind === 'nbr' ? 7 : 18;
     const dx = b.x - a.x, dy = b.y - a.y, dr = Math.hypot(dx, dy) || 1;
     const ux = dx / dr, uy = dy / dr;
     const ax = a.x + ux * a.r, ay = a.y + uy * a.r;
-    const bx = b.x - ux * b.r, by = b.y - uy * b.r;
+    const bx = b.x - ux * (b.r + (d.kind === 'nbr' ? 1 : 5)), by = b.y - uy * (b.r + (d.kind === 'nbr' ? 1 : 5));
     const mx = (ax + bx) / 2 - uy * off, my = (ay + by) / 2 + ux * off;
-    return `M${ax},${ay} Q${mx},${my} ${bx},${by}`;
+    return {path: `M${ax},${ay} Q${mx},${my} ${bx},${by}`,
+            lx: (ax + 2 * mx + bx) / 4, ly: (ay + 2 * my + by) / 4};
   }
-}
-const TONE_COLOR = {positive: 'var(--pos)', neutral: 'var(--neu)', negative: 'var(--neg)'};
-const BADGE_LABEL = {new: '🆕', up: '▲', down: '▼', same: ''};
+  const clampX = (n, v) => Math.max(n.halfW + 6, Math.min(W - n.halfW - 6, v));
+  const clampY = (n, v) => Math.max(n.r + 26, Math.min(H - n.r - 26, v));
+  function ticked() {
+    g.nodes.forEach(n => {
+      n.x = clampX(n, n.x);
+      n.y = clampY(n, n.y);
+    });
+    link.attr('d', d => edgePath(d).path);
+    hit.attr('d', d => edgePath(d).path);
+    ecount.attr('x', d => edgePath(d).lx).attr('y', d => edgePath(d).ly - 4);
+    node.attr('transform', d => `translate(${d.x},${d.y})`);
+  }
 
+  // ---- interactivity: tooltip, hover-highlight, drag, click-through ----
+  const tip = document.getElementById('gtip');
+  function showTip(html, ev) {
+    tip.innerHTML = html; tip.style.display = 'block';
+    const box = host.getBoundingClientRect();
+    let x = ev.clientX - box.left + 14, y = ev.clientY - box.top + 12;
+    x = Math.min(x, box.width - tip.offsetWidth - 8);
+    y = Math.min(y, box.height - tip.offsetHeight - 8);
+    tip.style.left = x + 'px'; tip.style.top = y + 'px';
+  }
+  const hideTip = () => { tip.style.display = 'none'; };
+
+  function clearHighlight() {
+    link.classed('faded', false);
+    ecount.classed('faded', false);
+    node.classed('faded', false);
+  }
+
+  hit
+    .on('mousemove', (e, d) => {
+      showTip(`<b>${esc(d.source.displayName)} → ${esc(d.target.displayName)}</b>
+               <span class="d">${d.count} headline${d.count === 1 ? '' : 's'}
+               where ${esc(d.source.displayName)}'s press mentions ${esc(d.target.displayName)}</span>`, e);
+      link.classed('faded', l => l !== d);
+      ecount.classed('faded', l => l !== d);
+      node.classed('faded', n => n !== d.source && n !== d.target);
+    })
+    .on('mouseleave', () => { hideTip(); clearHighlight(); });
+
+  node
+    .on('mousemove', (e, d) => {
+      if (d.focus) {
+        showTip(`<b>${esc(d.displayName)}</b><span class="d">drag nodes to rearrange · double-click to release</span>`, e);
+      } else {
+        showTip(`<b>${esc(d.displayName)}</b><span class="d">${d.weight} shared headline${d.weight === 1 ? '' : 's'} this period · click to open</span>`, e);
+      }
+      const pred = l => l.source === d || l.target === d;
+      link.classed('faded', l => !pred(l));
+      ecount.classed('faded', l => !pred(l));
+      node.classed('faded', n => n !== d && !links.some(l => pred(l) &&
+        (l.source === n || l.target === n)));
+    })
+    .on('mouseleave', () => { hideTip(); clearHighlight(); })
+    .on('click', (e, d) => {
+      if (e.defaultPrevented || d.focus) return;   // drags don't navigate
+      location.href = '/country/' + d.code;
+    })
+    .on('dblclick', (e, d) => {
+      if (d.focus) { d.fx = W / 2; d.fy = H / 2; }
+      else { d.fx = null; d.fy = null; }
+      sim.alpha(0.4).restart();
+    })
+    .call(d3.drag()
+      .clickDistance(5)
+      .on('start', function (e, d) {
+        if (!e.active) sim.alphaTarget(0.25).restart();
+        d.fx = d.x; d.fy = d.y;
+        d3.select(this).classed('dragging', true);
+        hideTip();
+      })
+      .on('drag', (e, d) => { d.fx = clampX(d, e.x); d.fy = clampY(d, e.y); })
+      .on('end', function (e, d) {
+        if (!e.active) sim.alphaTarget(0);
+        d3.select(this).classed('dragging', false);
+        // stays pinned where dropped; double-click releases it
+      }));
+}
+
+function renderLegend(hasData) {
+  const el = document.getElementById('glegend');
+  const name = esc(document.getElementById('cname')?.textContent || CODE);
+  el.innerHTML = !hasData ? '' : `
+    <span><i class="sw" style="background:${OUT_COLOR}"></i>${name} mentions them</span>
+    <span><i class="sw" style="background:${IN_COLOR}"></i>they mention ${name}</span>
+    <span><i class="sw" style="background:${NBR_COLOR};opacity:.5"></i>between neighbours</span>
+    <span class="hint">thickness = headlines · drag to pin · double-click to release · click a country to open it</span>`;
+}
+
+// ---- people & topics ----
 async function loadPeople() {
   const host = document.getElementById('people');
-  host.innerHTML = '<div class="empty">loading…</div>';
-  const d = await fetch(`/api/country/${CODE}/people?${qs()}`).then(r => r.json());
+  host.classList.add('stale');
+  let d = {people: []};
+  try { d = await fetch(`/api/country/${CODE}/people?${qs()}`).then(r => r.json()); }
+  catch (e) {}
+  host.classList.remove('stale');
   if (!d.people.length) { host.innerHTML = '<div class="empty">No people this period.</div>'; return; }
+  const max = d.people[0].count;
   host.innerHTML = d.people.map(p => `
     <div class="rowitem">
+      <div class="rowbar" style="width:${Math.max(2, 100 * p.count / max)}%"></div>
       <span class="who">${esc(p.name)}</span>
       ${p.identity ? `<span class="id">${esc(p.identity)}</span>` : ''}
       <span class="n">${p.count}</span>
@@ -274,80 +771,23 @@ async function loadPeople() {
 
 async function loadTopics() {
   const host = document.getElementById('topics');
-  host.innerHTML = '<div class="empty">loading…</div>';
-  const d = await fetch(`/api/country/${CODE}/topics?${qs()}`).then(r => r.json());
+  host.classList.add('stale');
+  let d = {topics: []};
+  try { d = await fetch(`/api/country/${CODE}/topics?${qs()}`).then(r => r.json()); }
+  catch (e) {}
+  host.classList.remove('stale');
   if (!d.topics.length) { host.innerHTML = '<div class="empty">No topics this period.</div>'; return; }
+  const max = d.topics[0].count;
   host.innerHTML = d.topics.map(t => `
     <div class="rowitem">
+      <div class="rowbar" style="width:${Math.max(2, 100 * t.count / max)}%"></div>
       <span class="who">${esc(t.category)}</span>
-      <span class="badge ${t.badge}">${BADGE_LABEL[t.badge]}</span>
+      ${t.badge !== 'same' ? `<span class="badge ${t.badge}">${BADGE_LABEL[t.badge]}</span>` : ''}
       <span class="n">${t.count}</span>
     </div>`).join('');
 }
 
-const HL_LIMIT = 200;
-let hlOffset = 0, hlRows = [], hlToken = 0;
-
-async function loadHeadlines() {
-  const token = ++hlToken;          // invalidates any older in-flight load
-  hlOffset = 0; hlRows = [];
-  document.getElementById('headlines').innerHTML = '<div class="empty">loading…</div>';
-  await fetchHeadlinePage(token);
-}
-
-async function fetchHeadlinePage(token) {
-  let d;
-  try { d = await fetch(`/api/country/${CODE}?${qs()}&limit=${HL_LIMIT}&offset=${hlOffset}`).then(r => r.json()); }
-  catch (e) { d = {headlines: []}; }
-  if (token !== hlToken) return;     // a newer period load has superseded this one
-  const rows = d.headlines || [];
-  hlRows = hlRows.concat(rows);
-  hlOffset += rows.length;
-  renderHeadlines(rows.length === HL_LIMIT, token);
-}
-
-function renderHeadlines(maybeMore, token) {
-  const host = document.getElementById('headlines');
-  // Group by LOCAL day so headers line up with the (local) period math above,
-  // not the UTC date embedded in first_seen.
-  const byDay = {};
-  hlRows.forEach(h => {
-    const day = h.first_seen ? isoDay(new Date(h.first_seen)) : '—';
-    (byDay[day] = byDay[day] || []).push(h);
-  });
-  const days = Object.keys(byDay).sort().reverse();
-  if (!days.length) { host.innerHTML = '<div class="empty">No headlines this period.</div>'; return; }
-  host.innerHTML = days.map(day => `
-    <div class="day"><h3>${day}</h3>${byDay[day].map(h => {
-      const u = safeUrl(h.source_url);
-      return `
-      <div class="hl">
-        <div>${esc(h.english || h.original)}</div>
-        ${h.english && h.original !== h.english ? `<div class="orig">${esc(h.original)}</div>` : ''}
-        <div class="tags">
-          <span class="dot" style="background:${TONE_COLOR[h.tone] || 'var(--neu)'}"></span>
-          <span class="chip">${esc(h.category || '?')}</span>
-          ${h.frame ? `<span class="chip">${esc(h.frame)}</span>` : ''}
-          ${u ? `<a class="chip" href="${esc(u)}" target="_blank" rel="noopener">${esc(h.outlet)} ↗</a>`
-              : `<span class="chip">${esc(h.outlet)}</span>`}
-        </div>
-      </div>`;
-    }).join('')}</div>`).join('')
-    + (maybeMore ? `<button class="loadmore" id="loadmore">Load more</button>` : '');
-  if (maybeMore) {
-    const btn = document.getElementById('loadmore');
-    btn.onclick = () => { btn.disabled = true; btn.textContent = 'loading…'; fetchHeadlinePage(token); };
-  }
-}
-
-function refresh() {
-  document.getElementById('plabel').textContent = periodRange().label;
-  const today = isoDay(new Date());
-  document.getElementById('next').disabled = periodRange().until >= today;
-  renderPayNote();
-  loadGraph(); loadPeople(); loadTopics(); loadHeadlines();
-}
-
+// =====================  header & auth  =====================
 async function renderAuth() {
   try { ACCESS = await fetch('/api/auth/me').then(r => r.json()); }
   catch (e) { ACCESS = {logged_in: false}; }
@@ -360,30 +800,53 @@ async function renderAuth() {
   } else {
     box.innerHTML = `<a href="/">Sign in ↗</a>`;
   }
-  renderPayNote();
 }
 
 async function loadHeader() {
-  document.getElementById('title').innerHTML = `${flag(CODE)} <span id="cname">${esc(CODE)}</span>`;
+  document.getElementById('title').innerHTML =
+    `<span class="cflag">${flag(CODE)}</span> <span id="cname">${esc(countryName(CODE))}</span>`;
   try {
     const data = await fetch('/api/overview').then(r => r.json());
-    OVERVIEW = (data.countries || []).find(c => c.code === CODE);
-    if (OVERVIEW) {
-      document.getElementById('cname').textContent = OVERVIEW.country;
-      document.title = `${OVERVIEW.country} · Press Prism`;
-      document.getElementById('pulse').textContent = OVERVIEW.pulse || '';
+    const ov = (data.countries || []).find(c => c.code === CODE);
+    if (ov) {
+      document.getElementById('cname').textContent = ov.country;
+      document.title = `${ov.country} · Press Prism`;
+      document.getElementById('pulse').textContent = ov.pulse || '';
     }
   } catch (e) { /* header still shows the code */ }
 }
 
-// ---- wire up ----
-document.querySelectorAll('#units button').forEach(b =>
+// =====================  wire up  =====================
+document.querySelectorAll('#viewtabs .tab').forEach(b =>
+  b.onclick = () => setView(b.dataset.v));
+document.querySelectorAll('#units .tab').forEach(b =>
   b.onclick = () => setUnit(b.dataset.u));
 document.getElementById('prev').onclick = () => step(-1);
 document.getElementById('next').onclick = () => step(1);
-setUnit('week');
-loadHeader();
-renderAuth();
+const stripEl = document.getElementById('daystrip');
+document.getElementById('stripleft').onclick = () => stripEl.scrollBy({left: -460});
+document.getElementById('stripright').onclick = () => stripEl.scrollBy({left: 460});
+stripEl.addEventListener('wheel', e => {
+  if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+    stripEl.scrollLeft += e.deltaY; e.preventDefault();
+  }
+}, {passive: false});
+
+async function boot() {
+  readHash();
+  loadHeader();
+  const authP = renderAuth();
+  await Promise.all([loadDays(), authP]);
+  renderStrip();
+  const today = isoDay(new Date());
+  if (!SELDAY || !(SELDAY <= today)) {
+    // default: most recent day that actually has headlines (else today)
+    SELDAY = Object.keys(DAYS).sort().reverse()[0] || today;
+  }
+  selectDay(SELDAY, true);
+  if (VIEW === 'analysis') setView('analysis', {keepAnchor: true});
+}
+boot();
 </script>
 </body>
 </html>

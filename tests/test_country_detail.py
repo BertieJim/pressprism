@@ -23,16 +23,16 @@ def conn(monkeypatch, tmp_path):
 
 
 def _add(conn, code, mentioned=(), entities=(), category=None,
-         first_seen="2026-06-15T12:00:00Z", country=None):
+         first_seen="2026-06-15T12:00:00Z", country=None, tone=None):
     """Insert one headline row with explicit first_seen and JSON aspect columns."""
     n = next(_ids)
     conn.execute(
         "INSERT INTO headlines (hash, code, country, outlet, original, category,"
-        " countries_mentioned, entities, first_seen, last_seen)"
-        " VALUES (?,?,?,?,?,?,?,?,?,?)",
+        " countries_mentioned, entities, first_seen, last_seen, tone)"
+        " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
         (f"h{n}", code, country or code, "Outlet", f"t{n}", category,
          json.dumps(list(mentioned)), json.dumps(list(entities)),
-         first_seen, first_seen),
+         first_seen, first_seen, tone),
     )
     conn.commit()
 
@@ -49,7 +49,7 @@ def test_graph_directions_ranking_and_self_exclusion(conn):
     g = country_detail.mention_graph(conn, "US", limit=8, min_edge=1)
 
     assert g["code"] == "US"
-    assert g["nodes"][0] == {"code": "US", "focus": True, "weight": 0}
+    assert g["nodes"][0] == {"code": "US", "focus": True, "weight": 0, "name": "US"}
     partners = {n["code"]: n["weight"] for n in g["nodes"] if not n["focus"]}
     assert partners == {"IR": 4, "CN": 2}        # IR: 3 out + 1 in; CN: 2 out
     edges = {(e["from"], e["to"]): e["count"] for e in g["edges"]}
@@ -85,8 +85,20 @@ def test_graph_limit_restricts_partner_set(conn):
 def test_graph_empty_country(conn):
     g = country_detail.mention_graph(conn, "ZZ")
     assert g == {"code": "ZZ",
-                 "nodes": [{"code": "ZZ", "focus": True, "weight": 0}],
+                 "nodes": [{"code": "ZZ", "focus": True, "weight": 0, "name": None}],
                  "edges": []}
+
+
+def test_graph_nodes_carry_country_names(conn):
+    _add(conn, "US", mentioned=["IR", "XX"], country="United States")
+    _add(conn, "IR", mentioned=["US"], country="Iran")
+
+    g = country_detail.mention_graph(conn, "US", min_edge=1)
+
+    names = {n["code"]: n["name"] for n in g["nodes"]}
+    assert names["US"] == "United States"
+    assert names["IR"] == "Iran"
+    assert names["XX"] is None                   # mentioned-only, never publishes
 
 
 def test_top_people_aggregates_by_name_picks_frequent_identity(conn):
@@ -134,6 +146,33 @@ def test_prev_period_is_equal_length_and_immediately_before(conn):
     assert country_detail._prev_period("2026-06-10", "2026-06-10") == ("2026-06-09", "2026-06-09")
 
 
+def test_daily_counts_groups_days_with_tone_split(conn):
+    _add(conn, "US", first_seen="2026-06-15T12:00:00Z", tone="positive")
+    _add(conn, "US", first_seen="2026-06-15T12:30:00Z", tone="negative")
+    _add(conn, "US", first_seen="2026-06-15T13:00:00Z", tone="neutral")
+    _add(conn, "US", first_seen="2026-06-13T12:00:00Z", tone="negative")
+    _add(conn, "FR", first_seen="2026-06-15T12:00:00Z", tone="positive")  # other country
+
+    days = country_detail.daily_counts(conn, "US")
+
+    assert [d["day"][:10] for d in days] == sorted(
+        (d["day"] for d in days), reverse=True)          # newest first
+    assert len(days) == 2
+    d15 = next(d for d in days if d["count"] == 3)
+    assert d15 == {"day": d15["day"], "count": 3, "pos": 1, "neg": 1}
+    d13 = next(d for d in days if d["count"] == 1)
+    assert (d13["pos"], d13["neg"]) == (0, 1)
+
+
+def test_daily_counts_window_and_empty(conn):
+    _add(conn, "US", first_seen="2026-06-15T12:00:00Z")
+    _add(conn, "US", first_seen="2026-06-10T12:00:00Z")
+    days = country_detail.daily_counts(conn, "US",
+                                       since="2026-06-14", until="2026-06-16")
+    assert len(days) == 1 and days[0]["count"] == 1
+    assert country_detail.daily_counts(conn, "ZZ") == []
+
+
 @pytest.fixture
 def api(monkeypatch, tmp_path):
     monkeypatch.setattr(db, "DB_FILE", tmp_path / "headlines.db")
@@ -165,6 +204,19 @@ def test_people_and_topics_routes(api):
     assert api.get("/api/country/US/topics").json()["topics"][0]["category"] == "politics"
 
 
+def test_days_route_shape_and_clamp(api, monkeypatch):
+    c = db.connect()
+    _add(c, "US", first_seen="2026-06-15T12:00:00Z", tone="positive")
+    body = api.get("/api/country/us/days").json()          # lower-case code upcased
+    assert body["code"] == "US" and body["clamped"] is False
+    assert body["days"][0]["count"] == 1 and body["days"][0]["pos"] == 1
+    # Paywall on: anonymous caller is clamped and the old day disappears.
+    monkeypatch.setattr(auth, "PAYWALL_ENABLED", True)
+    monkeypatch.setattr(auth, "FREE_WINDOW_DAYS", 7)
+    body = api.get("/api/country/us/days").json()
+    assert body["clamped"] is True and body["days"] == []
+
+
 def test_routes_clamp_window_for_free_users(api, monkeypatch):
     monkeypatch.setattr(auth, "PAYWALL_ENABLED", True)
     monkeypatch.setattr(auth, "FREE_WINDOW_DAYS", 7)
@@ -173,7 +225,7 @@ def test_routes_clamp_window_for_free_users(api, monkeypatch):
     # Anonymous (unpaid) caller asking for the old day is clamped to the free floor,
     # so the ancient row is excluded and the graph has no partners.
     r = api.get("/api/country/US/graph", params={"since": "2020-01-01", "until": "2020-01-02"})
-    assert r.json()["nodes"] == [{"code": "US", "focus": True, "weight": 0}]
+    assert r.json()["nodes"] == [{"code": "US", "focus": True, "weight": 0, "name": "US"}]
 
 
 def test_country_page_route(monkeypatch, tmp_path):

@@ -28,11 +28,23 @@ def _bounds(since, until):
     return " AND ".join(clauses), params
 
 
+def _country_names(conn, codes):
+    """Display names for codes, from this DB's own headline rows. Codes that
+    never publish here (mentioned-only) simply have no name."""
+    if not codes:
+        return {}
+    ph = ",".join("?" * len(codes))
+    return {r["code"]: r["country"] for r in conn.execute(
+        f"""SELECT code, MIN(country) AS country FROM headlines
+            WHERE code IN ({ph}) GROUP BY code""", list(codes))}
+
+
 def mention_graph(conn, code, since=None, until=None, limit=8, min_edge=2):
     """Directed mention neighborhood for `code`: focus node + top `limit`
     partners (ranked by combined outbound+inbound volume with the focus), and
     all directed edges among that set. Partner-to-partner edges below `min_edge`
-    are dropped; self-mentions are excluded."""
+    are dropped; self-mentions are excluded. Nodes carry the country's display
+    name when this DB knows it (name is None for mentioned-only codes)."""
     where, params = _bounds(since, until)
 
     weight = defaultdict(int)
@@ -52,6 +64,9 @@ def mention_graph(conn, code, since=None, until=None, limit=8, min_edge=2):
     partners = sorted(weight, key=lambda c: (-weight[c], c))[:limit]
     nodes = [{"code": code, "focus": True, "weight": 0}]
     nodes += [{"code": p, "focus": False, "weight": weight[p]} for p in partners]
+    names = _country_names(conn, [n["code"] for n in nodes])
+    for n in nodes:
+        n["name"] = names.get(n["code"])
 
     edges = []
     if partners:
@@ -69,6 +84,24 @@ def mention_graph(conn, code, since=None, until=None, limit=8, min_edge=2):
             edges.append({"from": r["frm"], "to": r["dst"], "count": r["n"]})
 
     return {"code": code, "nodes": nodes, "edges": edges}
+
+
+def daily_counts(conn, code, since=None, until=None):
+    """Headline volume per local calendar day for the day strip, newest first:
+    [{day, count, pos, neg}]. Grouping uses SQLite 'localtime' so a chip's
+    count matches exactly what /api/country/{code}?since=day&until=day returns
+    (both sides interpret days in the server's timezone)."""
+    where, params = _bounds(since, until)
+    return [{"day": r["day"], "count": r["n"],
+             "pos": r["pos"] or 0, "neg": r["neg"] or 0}
+            for r in conn.execute(
+                f"""SELECT strftime('%Y-%m-%d', first_seen, 'localtime') AS day,
+                           COUNT(*) AS n,
+                           SUM(tone = 'positive') AS pos,
+                           SUM(tone = 'negative') AS neg
+                    FROM headlines
+                    WHERE code = ? AND {where}
+                    GROUP BY day ORDER BY day DESC""", [code] + params)]
 
 
 def top_people(conn, code, since=None, until=None, limit=20):
@@ -147,6 +180,15 @@ def country_graph(code: str, since: str = None, until: str = None,
                   user: dict = Depends(auth.current_user)):
     since, until, _ = auth.clamp_window(since, until, auth.user_is_paid(user))
     return mention_graph(db.connect(), code.upper(), since, until, limit, min_edge)
+
+
+@router.get("/api/country/{code}/days")
+def country_days(code: str, since: str = None, until: str = None,
+                 user: dict = Depends(auth.current_user)):
+    since, until, clamped = auth.clamp_window(since, until, auth.user_is_paid(user))
+    return {"code": code.upper(),
+            "days": daily_counts(db.connect(), code.upper(), since, until),
+            "clamped": clamped}
 
 
 @router.get("/api/country/{code}/people")
