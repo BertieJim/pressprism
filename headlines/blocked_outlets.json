@@ -3,5 +3,7 @@
   {"outlet": "The Libya Observer", "code": "LY"},
   {"outlet": "The Irrawaddy", "code": "MM"},
   {"outlet": "Le Figaro", "code": "FR"},
-  {"outlet": "El País", "code": "ES"}
+  {"outlet": "El País", "code": "ES"},
+  {"outlet": "Sudan Tribune", "code": "SD"},
+  {"outlet": "Addis Standard", "code": "ET"}
 ]
