@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(uv run pytest)",
+      "Bash(uv run pytest *)",
+      "Bash(curl -s http://127.0.0.1*)",
+      "Bash(lsof -ti *)",
+      "Bash(lsof -i *)",
+      "Bash(sqlite3 file:data/headlines.db?mode=ro *)",
+      "Bash(sqlite3 \"file:data/headlines.db?mode=ro\" *)",
+      "Bash(git status)",
+      "Bash(git log *)",
+      "Bash(git diff *)",
+      "Bash(./scripts/dev.sh start *)",
+      "Bash(./scripts/dev.sh status *)",
+      "Bash(./scripts/dev.sh stop *)"
+    ],
+    "deny": [
+      "Read(./keeees.ke)",
+      "Read(./resend.api)",
+      "Read(./ingest.token)",
+      "Read(./data/.session_secret)"
+    ]
+  }
+}
