@@ -26,22 +26,23 @@ def source_key(source: dict) -> tuple:
             (source.get("code") or "").strip().upper())
 
 
-def load_blocked() -> set:
-    """Return the blocked sources as a set of (outlet_lower, code_upper) tuples.
-
-    Read fresh each call (the file is tiny) so an edit is picked up without a
-    restart. Missing/invalid file = empty set, degrading safely to "nothing is
-    blocked".
-    """
+def load_blocked_entries() -> list:
+    """The raw blocklist entries ({outlet, code} dicts), read fresh each call
+    (the file is tiny) so an edit is picked up without a restart. This is what
+    `/api/ingest/blocklist` serves to the relay — the server's copy is the
+    authoritative one, since the server is what skips these outlets.
+    Missing/invalid file = empty list, degrading safely to "nothing blocked"."""
     try:
         entries = json.loads(BLOCKLIST_FILE.read_text())
     except (FileNotFoundError, ValueError):
-        return set()
-    out = set()
-    for e in entries:
-        if isinstance(e, dict) and e.get("outlet") and e.get("code"):
-            out.add(source_key(e))
-    return out
+        return []
+    return [e for e in entries
+            if isinstance(e, dict) and e.get("outlet") and e.get("code")]
+
+
+def load_blocked() -> set:
+    """The blocked sources as a set of (outlet_lower, code_upper) tuples."""
+    return {source_key(e) for e in load_blocked_entries()}
 
 
 def is_blocked(outlet: str, code: str) -> bool:

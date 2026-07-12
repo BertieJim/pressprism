@@ -60,6 +60,23 @@ def test_graph_directions_ranking_and_self_exclusion(conn):
     assert ("US", "US") not in edges             # self-mention excluded
 
 
+def test_graph_edges_carry_tone_split(conn):
+    _add(conn, "US", mentioned=["IR"], tone="positive")
+    _add(conn, "US", mentioned=["IR"], tone="positive")
+    _add(conn, "US", mentioned=["IR"], tone="negative")
+    _add(conn, "US", mentioned=["IR"], tone="neutral")
+    _add(conn, "US", mentioned=["IR"])                   # NULL tone counts toward neither
+    _add(conn, "IR", mentioned=["US"], tone="negative")
+
+    g = country_detail.mention_graph(conn, "US", min_edge=1)
+
+    edges = {(e["from"], e["to"]): e for e in g["edges"]}
+    assert edges[("US", "IR")] == {"from": "US", "to": "IR",
+                                   "count": 5, "pos": 2, "neg": 1}
+    assert edges[("IR", "US")] == {"from": "IR", "to": "US",
+                                   "count": 1, "pos": 0, "neg": 1}
+
+
 def test_graph_min_edge_drops_weak_partner_edges(conn):
     for _ in range(3):
         _add(conn, "US", mentioned=["IR"])
@@ -173,6 +190,15 @@ def test_daily_counts_window_and_empty(conn):
     assert country_detail.daily_counts(conn, "ZZ") == []
 
 
+def test_access_dict_today_matches_day_grouping(conn):
+    """Clients label day chips with access_dict()'s `today` and fill them from
+    daily_counts(); both must reckon "today" identically or a just-seen
+    headline lands under a chip that isn't labeled Today."""
+    _add(conn, "US", first_seen=db.now())
+    today = auth.access_dict(None)["today"]
+    assert country_detail.daily_counts(conn, "US")[0]["day"] == today
+
+
 @pytest.fixture
 def api(monkeypatch, tmp_path):
     monkeypatch.setattr(db, "DB_FILE", tmp_path / "headlines.db")
@@ -187,13 +213,14 @@ def api(monkeypatch, tmp_path):
 def test_graph_route_shape(api):
     c = db.connect()
     for _ in range(2):
-        _add(c, "US", mentioned=["IR"])
+        _add(c, "US", mentioned=["IR"], tone="positive")
     r = api.get("/api/country/us/graph")           # lower-case code is upcased
     assert r.status_code == 200
     body = r.json()
     assert body["code"] == "US"
     assert body["nodes"][0]["code"] == "US"
-    assert any(e["from"] == "US" and e["to"] == "IR" for e in body["edges"])
+    edge = next(e for e in body["edges"] if e["from"] == "US" and e["to"] == "IR")
+    assert (edge["count"], edge["pos"], edge["neg"]) == (2, 2, 0)
 
 
 def test_people_and_topics_routes(api):
@@ -215,6 +242,16 @@ def test_days_route_shape_and_clamp(api, monkeypatch):
     monkeypatch.setattr(auth, "FREE_WINDOW_DAYS", 7)
     body = api.get("/api/country/us/days").json()
     assert body["clamped"] is True and body["days"] == []
+
+
+@pytest.mark.parametrize("params", [
+    {"since": "not-a-date"},
+    {"until": "2026-02-31"},          # right shape, impossible calendar day
+    {"since": "2026-06-15T12:00:00"}, # timestamps are not day windows
+])
+def test_malformed_day_window_is_400(api, params):
+    for route in ("graph", "days", "people", "topics"):
+        assert api.get(f"/api/country/US/{route}", params=params).status_code == 400
 
 
 def test_routes_clamp_window_for_free_users(api, monkeypatch):

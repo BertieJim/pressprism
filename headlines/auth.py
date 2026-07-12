@@ -9,8 +9,9 @@ is wired up.
 
 The paywall is OFF by default (PAYWALL_ENABLED). When on, anonymous/free
 callers are clamped to the last FREE_WINDOW_DAYS; paid users see all of it.
-Stripe is not wired yet — `is_subscribed` is flipped manually for testing
-via `headlines sub <email>` (db.set_subscription).
+`is_subscribed` is driven by Stripe's webhook (billing.py; checkout happens
+on a Stripe Payment Link surfaced as access_dict's `upgrade_url`), with
+`headlines sub <email>` (db.set_subscription) as the manual override.
 """
 
 import base64
@@ -31,7 +32,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
 
-from . import db
+from . import billing, db
 from .config import DATA_DIR, PROJECT_ROOT, _load_key_file
 
 # ----- settings (env first, then keeees.ke, then default) -------------------
@@ -52,6 +53,12 @@ def _bool(name, default=False):
 PAYWALL_ENABLED = _bool("PAYWALL_ENABLED", False)   # OFF = whole site is free
 FREE_WINDOW_DAYS = int(_setting("FREE_WINDOW_DAYS", "7"))
 BASE_URL = _setting("BASE_URL", "http://127.0.0.1:8400").rstrip("/")
+
+# Comma-separated allow-list of admin account emails. Empty (the default)
+# means no admins anywhere — the /admin management surface is off. There is no
+# way to become admin through the API: only this setting grants it.
+ADMIN_EMAILS = {e.strip().lower()
+                for e in (_setting("ADMIN_EMAILS") or "").split(",") if e.strip()}
 
 COOKIE_NAME = _setting("SESSION_COOKIE", "wh_session")
 COOKIE_SECURE = _bool("COOKIE_SECURE", False)        # set 1 behind HTTPS in prod
@@ -168,15 +175,42 @@ def user_is_paid(user: dict | None) -> bool:
     return bool(user and user.get("is_subscribed"))
 
 
+def user_is_admin(user: dict | None) -> bool:
+    # Sessions are only ever issued on magic-link verify or password login,
+    # so holding one proves control of the email — no extra verified check.
+    return bool(user and user.get("email") in ADMIN_EMAILS)
+
+
 def free_floor_day() -> str:
     """First local calendar day a free caller may see (inclusive)."""
     floor = datetime.date.today() - datetime.timedelta(days=FREE_WINDOW_DAYS - 1)
     return floor.isoformat()
 
 
+_DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _valid_day(day) -> bool:
+    """True if `day` is absent (None) or a real YYYY-MM-DD calendar date.
+    Rejects junk here, at the request edge, before it reaches
+    datetime.fromisoformat() deeper in the query builders where it would
+    otherwise surface as an unhandled 500."""
+    if day is None:
+        return True
+    if not isinstance(day, str) or not _DAY_RE.match(day):
+        return False
+    try:
+        datetime.date.fromisoformat(day)
+        return True
+    except ValueError:
+        return False
+
+
 def clamp_window(since, until, is_paid):
     """Force `since` no earlier than the free-window floor for unpaid callers
     when the paywall is on. Returns (since, until, clamped)."""
+    if not (_valid_day(since) and _valid_day(until)):
+        raise HTTPException(400, "since/until must be YYYY-MM-DD dates")
     if not PAYWALL_ENABLED or is_paid:
         return since, until, False
     floor = free_floor_day()
@@ -202,6 +236,7 @@ def access_dict(user, clamped=False) -> dict:
         "logged_in": bool(user),
         "email": user["email"] if user else None,
         "is_paid": user_is_paid(user),
+        "is_admin": user_is_admin(user),
         "has_password": bool(user and user.get("password_hash")),
         "preferred_lang": (user.get("preferred_lang") if user else None) or "en",
         "trend_scopes": trend_scopes,
@@ -209,6 +244,16 @@ def access_dict(user, clamped=False) -> dict:
         "paywall_enabled": PAYWALL_ENABLED,
         "free_window_days": FREE_WINDOW_DAYS,
         "clamped": clamped,
+        # Stripe Payment Link personalized to this account (billing.py); null
+        # for signed-out callers, existing members, or when Stripe is off.
+        "upgrade_url": billing.upgrade_url(user),
+        # The server's current local calendar day. Every day window on the API
+        # (local_day_to_utc bounds, SQLite 'localtime' grouping, the free-window
+        # floor) reckons days in the server's timezone, so clients must anchor
+        # "Today" on this value rather than the browser clock — otherwise a
+        # viewer a few hours ahead sees an empty not-yet-started day at the top
+        # of every day strip while fresh headlines sit under "Yesterday".
+        "today": datetime.date.today().isoformat(),
     }
 
 
@@ -383,8 +428,15 @@ def request_link(req: LinkReq):
         except Exception as e:  # noqa: BLE001 — surface, don't crash
             print(f"[auth] email send failed: {e}", flush=True)
     if not sent:
-        # No transport (or it failed): log the link so it's still recoverable.
-        print(f"[auth] magic link (undelivered) for {email}: {link}", flush=True)
+        if DEV_RETURN_LINK:
+            # Pre-launch/dev only: there's no transport and the link is also
+            # returned in the response, so logging it is convenient and low-risk.
+            print(f"[auth] magic link (undelivered) for {email}: {link}", flush=True)
+        else:
+            # Prod: a configured transport failed. The link alone grants account
+            # access, so never write it to logs — record the failure only.
+            print(f"[auth] email delivery failed for {email}; link withheld from logs",
+                  flush=True)
     out = {"sent": sent}
     if not sent and DEV_RETURN_LINK:
         out["dev_magic_link"] = link

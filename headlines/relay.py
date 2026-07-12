@@ -43,25 +43,31 @@ def _token() -> str:
     return ""
 
 
-def _blocked_sources() -> list:
-    """The source entries (outlet/code/country/url) for every blocked outlet."""
-    blocked = load_blocked()
-    sources = json.loads(SOURCES_FILE.read_text())
-    return [s for s in sources if source_key(s) in blocked]
+def _server_blocklist(sess, base: str, headers: dict):
+    """The server's authoritative blocklist (GET /api/ingest/blocklist), as a
+    set of source keys — or None when unreachable, so the caller can fall back
+    to the local file. Server-first kills the drift failure: a stale local copy
+    meant an outlet was either scraped by both sides or by neither."""
+    try:
+        r = sess.get(f"{base}/api/ingest/blocklist", timeout=20, headers=headers)
+        r.raise_for_status()
+        entries = r.json().get("blocked", [])
+        return {source_key(e) for e in entries
+                if isinstance(e, dict) and e.get("outlet") and e.get("code")}
+    except Exception as e:  # noqa: BLE001 — fall back, don't skip the run
+        print(f"  ! server blocklist unavailable ({str(e)[:120]}); "
+              f"using local blocked_outlets.json")
+        return None
 
 
-def _post(base: str, token: str, source: dict, candidates: list, urls: dict) -> dict:
-    # curl_cffi (impersonate=chrome), not stdlib urllib: Cloudflare silently
-    # resets urllib's TLS handshake to this endpoint (RemoteDisconnected, no
-    # HTTP response at all) — confirmed 2026-07-04 it's the client's TLS
-    # fingerprint, not headers/payload-size/HTTP-version. curl and impersonated
-    # requests both get through fine.
-    r = requests.post(
-        f"{base}/api/ingest", timeout=30, impersonate="chrome",
+def _post(sess, base: str, headers: dict, source: dict,
+          candidates: list, urls: dict) -> dict:
+    r = sess.post(
+        f"{base}/api/ingest", timeout=30,
         json={"outlet": source["outlet"], "code": source["code"],
               "country": source["country"], "url": source.get("url"),
               "candidates": candidates, "urls": urls},
-        headers={"Authorization": f"Bearer {token}", "User-Agent": _UA})
+        headers=headers)
     r.raise_for_status()
     return r.json()
 
@@ -70,42 +76,67 @@ def scrape_blocked_and_post(verbose: bool = True) -> int:
     base, token = _ingest_base(), _token()
     if not token:
         raise SystemExit("no ingest token: set INGEST_TOKEN or create ingest.token")
-    sources = _blocked_sources()
-    if not sources:
-        if verbose:
-            print("no blocked outlets configured (blocked_outlets.json is empty)")
-        return 0
+    # One impersonated session for every server call in the run (blocklist,
+    # posts, heartbeat): curl_cffi with impersonate="chrome", NOT stdlib
+    # urllib — Cloudflare silently resets urllib's TLS handshake to this
+    # endpoint (RemoteDisconnected, no HTTP response at all); confirmed
+    # 2026-07-04 it's the client TLS fingerprint, not headers/payload/HTTP
+    # version. The session also reuses the TLS connection across calls. It is
+    # not thread-safe, so scrapes run in parallel but server calls are serial.
+    sess = requests.Session(impersonate="chrome")
+    headers = {"Authorization": f"Bearer {token}", "User-Agent": _UA}
+
+    blocked = _server_blocklist(sess, base, headers)
+    if blocked is None:
+        blocked = load_blocked()
+    sources = [s for s in json.loads(SOURCES_FILE.read_text())
+               if source_key(s) in blocked]
     if verbose:
         print(f"relaying {len(sources)} blocked outlet(s) -> {base}")
 
-    def _one(s: dict):
+    def _scrape(s: dict):
         try:
-            candidates, urls = fetch_candidates(s["url"])
+            return s, *fetch_candidates(s["url"]), None
         except Exception as e:  # noqa: BLE001 — a scrape failure is per-outlet
-            return s, None, f"scrape failed: {str(e)[:200]}"
-        try:
-            return s, _post(base, token, s, candidates, urls), None
-        except HTTPError as e:
-            code = e.response.status_code if e.response is not None else "?"
-            body = e.response.text[:200] if e.response is not None else ""
-            return s, None, f"POST HTTP {code}: {body}"
-        except Exception as e:  # noqa: BLE001
-            return s, None, f"POST failed: {str(e)[:200]}"
+            return s, None, None, f"scrape failed: {str(e)[:200]}"
 
-    total = 0
-    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        futures = [pool.submit(_one, s) for s in sources]
-        for future in as_completed(futures):
-            s, res, err = future.result()
-            tag = f"{s['outlet']} ({s['code']})"
-            if err:
-                if verbose:
-                    print(f"  ✗ {tag}: {err}")
-            else:
+    results = []
+    if sources:
+        with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            futures = [pool.submit(_scrape, s) for s in sources]
+            results = [f.result() for f in as_completed(futures)]
+
+    total, sent_total, errors = 0, 0, []
+    for s, candidates, urls, err in results:
+        tag = f"{s['outlet']} ({s['code']})"
+        if not err:
+            try:
+                res = _post(sess, base, headers, s, candidates, urls)
                 total += res.get("accepted", 0)
+                sent_total += res.get("received", 0)
                 if verbose:
                     print(f"  ✓ {tag}: sent {res.get('received', 0)}, "
                           f"accepted {res.get('accepted', 0)}")
+                continue
+            except HTTPError as e:
+                code = e.response.status_code if e.response is not None else "?"
+                body = e.response.text[:200] if e.response is not None else ""
+                err = f"POST HTTP {code}: {body}"
+            except Exception as e:  # noqa: BLE001
+                err = f"POST failed: {str(e)[:200]}"
+        errors.append(f"{tag}: {err}")
+        if verbose:
+            print(f"  ✗ {tag}: {err}")
+
+    # Heartbeat even for an empty or all-error run: "the relay is alive" is
+    # the signal — the server alerts on its absence (see ingest.py).
+    try:
+        sess.post(f"{base}/api/ingest/heartbeat", timeout=20, headers=headers,
+                  json={"outlets": len(sources), "sent": sent_total,
+                        "accepted": total, "errors": errors[:10]}
+                  ).raise_for_status()
+    except Exception as e:  # noqa: BLE001 — never fail the run over telemetry
+        print(f"  ! heartbeat failed: {str(e)[:120]}")
     if verbose:
         print(f"done: {total} new headline(s) relayed to {base}")
     return total

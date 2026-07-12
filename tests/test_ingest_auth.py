@@ -78,3 +78,22 @@ def test_missing_required_fields_is_400(client):
                                          "candidates": ["x"]},
                     headers={"Authorization": "Bearer secret-token"})
     assert r.status_code == 400
+
+
+@pytest.mark.parametrize("bad_code", [
+    "'><img src=x onerror=alert(1)>",   # XSS payload aimed at the front-end code sinks
+    "USA",                              # alpha-3, not the alpha-2 the UI trusts
+    "U1",                              # digit
+    "u",                              # too short
+])
+def test_non_alpha2_code_is_rejected(client, bad_code):
+    r = client.post("/api/ingest", json={**GOOD, "code": bad_code},
+                    headers={"Authorization": "Bearer secret-token"})
+    assert r.status_code == 400
+
+
+def test_lowercase_code_is_normalized_and_accepted(client):
+    # Valid ISO code in the wrong case still gets in (upper()'d before the check).
+    r = client.post("/api/ingest", json={**GOOD, "code": "am"},
+                    headers={"Authorization": "Bearer secret-token"})
+    assert r.status_code == 200

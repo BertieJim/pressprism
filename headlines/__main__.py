@@ -43,8 +43,9 @@ def main():
                    help="Show server outlets at ~100%% error not yet in the "
                         "blocklist (candidates to add to blocked_outlets.json).")
 
-    p_sub = sub.add_parser("sub", help="Grant/revoke a test subscription for an "
-                                       "email (manual; Stripe wiring comes later).")
+    p_sub = sub.add_parser("sub", help="Grant/revoke a subscription for an email "
+                                       "by hand (normally the Stripe webhook in "
+                                       "billing.py drives this).")
     p_sub.add_argument("email")
     p_sub.add_argument("--revoke", action="store_true", help="Revoke instead of grant.")
 

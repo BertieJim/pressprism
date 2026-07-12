@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT UNIQUE NOT NULL,
   created TEXT NOT NULL,
   stripe_customer_id TEXT,
-  subscription_status TEXT,        -- e.g. active | canceled | past_due (set by Stripe later)
+  subscription_status TEXT,        -- e.g. active | canceled | past_due (set by the Stripe webhook)
   current_period_end TEXT,         -- ISO; access valid until (informational for now)
   is_subscribed INTEGER DEFAULT 0  -- denormalized flag for fast paywall checks
 );
@@ -93,6 +93,24 @@ CREATE TABLE IF NOT EXISTS scrape_log (
   new_candidates INTEGER,
   accepted INTEGER,
   error TEXT
+);
+
+-- One row per relay check-in (see ingest.py /api/ingest/heartbeat). Absence
+-- of fresh rows is the alarm signal: the residential relay is the ONLY way
+-- IP-blocked outlets' headlines reach this server.
+CREATE TABLE IF NOT EXISTS relay_heartbeat (
+  id INTEGER PRIMARY KEY,
+  ts TEXT NOT NULL,
+  outlets INTEGER,
+  sent INTEGER,
+  accepted INTEGER,
+  errors TEXT
+);
+
+-- Small key/value state (e.g. when the last relay-staleness alert was sent).
+CREATE TABLE IF NOT EXISTS meta (
+  key TEXT PRIMARY KEY,
+  value TEXT
 );
 """
 
@@ -238,6 +256,40 @@ def log_scrape(outlet, code, candidates=0, new_candidates=0, accepted=0, error=N
         conn.commit()
 
 
+def record_heartbeat(outlets=0, sent=0, accepted=0, errors=None):
+    conn = connect()
+    with _lock:
+        conn.execute(
+            "INSERT INTO relay_heartbeat (ts, outlets, sent, accepted, errors)"
+            " VALUES (?,?,?,?,?)",
+            (now(), outlets, sent, accepted,
+             json.dumps(errors or [], ensure_ascii=False)[:2000]),
+        )
+        # keep a bounded history (~4 weeks at a 20-min cadence)
+        conn.execute("""DELETE FROM relay_heartbeat WHERE id <=
+                        (SELECT MAX(id) FROM relay_heartbeat) - 2000""")
+        conn.commit()
+
+
+def last_heartbeat():
+    return connect().execute(
+        "SELECT * FROM relay_heartbeat ORDER BY id DESC LIMIT 1").fetchone()
+
+
+def get_meta(key: str):
+    row = connect().execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+    return row["value"] if row else None
+
+
+def set_meta(key: str, value: str):
+    conn = connect()
+    with _lock:
+        conn.execute("INSERT INTO meta (key, value) VALUES (?,?)"
+                     " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                     (key, value))
+        conn.commit()
+
+
 def save_pulse(code, country, summary, themes, values=None, worldview=None):
     conn = connect()
     with _lock:
@@ -287,10 +339,30 @@ def get_user_by_email(email: str) -> dict | None:
     return dict(r) if r else None
 
 
+def get_user_by_stripe_customer(customer_id: str) -> dict | None:
+    conn = connect()
+    r = conn.execute("SELECT * FROM users WHERE stripe_customer_id = ?",
+                     (customer_id,)).fetchone()
+    return dict(r) if r else None
+
+
+def list_users() -> list:
+    """Every account, for the admin overview. Selects columns explicitly so
+    secrets can't leak by default: password presence is exposed as a 0/1
+    flag, never the hash itself; fingerprints stay out entirely."""
+    rows = connect().execute(
+        """SELECT id, email, created, email_verified, is_subscribed,
+                  preferred_lang, favorite_countries, trend_scopes,
+                  password_hash IS NOT NULL AS has_password
+           FROM users ORDER BY id"""
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
 def set_subscription(uid: int, *, status=None, current_period_end=None,
                      is_subscribed=None, stripe_customer_id=None):
-    """Update subscription fields. Stripe's webhook will drive this later;
-    for now it's set manually (CLI `headlines sub`) to test the paywall."""
+    """Update subscription fields. Driven by the Stripe webhook (billing.py);
+    the CLI `headlines sub` remains as the manual override / repair path."""
     fields, params = [], []
     if status is not None:
         fields.append("subscription_status = ?"); params.append(status)

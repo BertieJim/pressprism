@@ -44,7 +44,9 @@ def mention_graph(conn, code, since=None, until=None, limit=8, min_edge=2):
     partners (ranked by combined outbound+inbound volume with the focus), and
     all directed edges among that set. Partner-to-partner edges below `min_edge`
     are dropped; self-mentions are excluded. Nodes carry the country's display
-    name when this DB knows it (name is None for mentioned-only codes)."""
+    name when this DB knows it (name is None for mentioned-only codes). Each
+    edge also splits its count by tone (`pos`/`neg` headline counts) so the UI
+    can color friction vs friendliness."""
     where, params = _bounds(since, until)
 
     weight = defaultdict(int)
@@ -73,7 +75,9 @@ def mention_graph(conn, code, since=None, until=None, limit=8, min_edge=2):
         s = [code] + partners
         ph = ",".join("?" * len(s))
         for r in conn.execute(
-            f"""SELECT h.code AS frm, j.value AS dst, COUNT(*) AS n
+            f"""SELECT h.code AS frm, j.value AS dst, COUNT(*) AS n,
+                       SUM(h.tone = 'positive') AS pos,
+                       SUM(h.tone = 'negative') AS neg
                 FROM headlines h, json_each(h.countries_mentioned) j
                 WHERE h.code IN ({ph}) AND j.value IN ({ph})
                       AND h.code <> j.value AND {where}
@@ -81,7 +85,8 @@ def mention_graph(conn, code, since=None, until=None, limit=8, min_edge=2):
             touches_focus = code in (r["frm"], r["dst"])
             if not touches_focus and r["n"] < min_edge:
                 continue
-            edges.append({"from": r["frm"], "to": r["dst"], "count": r["n"]})
+            edges.append({"from": r["frm"], "to": r["dst"], "count": r["n"],
+                          "pos": r["pos"] or 0, "neg": r["neg"] or 0})
 
     return {"code": code, "nodes": nodes, "edges": edges}
 
@@ -90,7 +95,9 @@ def daily_counts(conn, code, since=None, until=None):
     """Headline volume per local calendar day for the day strip, newest first:
     [{day, count, pos, neg}]. Grouping uses SQLite 'localtime' so a chip's
     count matches exactly what /api/country/{code}?since=day&until=day returns
-    (both sides interpret days in the server's timezone)."""
+    (both sides interpret days in the server's timezone). Clients must label
+    and anchor these days with auth.access_dict()'s `today` — not the browser
+    date — so "Today"/"Yesterday" share the same reckoning as the counts."""
     where, params = _bounds(since, until)
     return [{"day": r["day"], "count": r["n"],
              "pos": r["pos"] or 0, "neg": r["neg"] or 0}

@@ -14,7 +14,7 @@ Countries' mainstream media often tell very different stories about each other, 
    - scores extra aspects: **tone** (positive/neutral/negative), **scope** (domestic/foreign), **frame** (national pride & achievement, conflict & threat, criticism & blame, …), and **countries mentioned**
 4. **Store** — everything goes into SQLite (`data/headlines.db`): headlines with all aspects, per-country "pulse" summaries, a scrape log, and a `seen` table of every candidate ever scraped.
 5. **Serve** — a FastAPI server re-scrapes all outlets every 20 minutes (configurable) and serves a front page of country cards: pulse summary ("what this country cares about right now"), theme tags, tone bar, dominant frames; click a country for its full headlines.
-6. **World events map** 🗺️ — headlines from different countries reporting the same story are clustered into umbrella *events* ("2026 FIFA World Cup", "US-Iran nuclear deal talks"; opposite opinion-waves are kept as separate events). The map view ranks events by coverage — most reported on top — and tapping one lights up every country covering it, colored by the tone of that country's coverage (who cheers, who scowls). A mode switch repaints the map as a choropleth of any value axis, so you can see the countries' values directly.
+6. **World events map** 🗺️ — headlines from different countries reporting the same story are clustered into umbrella *events* ("2026 FIFA World Cup", "US-Iran nuclear deal talks"; opposite opinion-waves are kept as separate events). The map view ranks events by coverage — most reported on top — and tapping one lights up every country covering it, colored by the tone of that country's coverage (who cheers, who scowls). A mode switch repaints the map as a choropleth of any value axis, so you can see the countries' values directly. A **connections** lens 🕸️ draws the strongest who-mentions-whom ties as visible arcs between countries — width is mention volume, color the dominant tone; hovering an arc shows both directions ("FR→RU 96 · RU→FR 51"), and clicking a country isolates its ties.
 7. **History** 🕰️ — everything is timestamped, and the whole UI (country cards, events, map, drill-downs) can be filtered to today, any single day, the last 7 days, or 30 days. Country pulses are archived in `pulse_history` each time they refresh, so historical views show the pulse as it was then. All day boundaries are local time.
 8. **Trends** 📈 — what they cared about, period by period: day-by-day, week-by-week, or month-by-month columns (whole world or one country), each listing the period's top events and categories with change badges — 🆕 new obsession, ▲ rising, ▼ fading vs the previous period. Click any event to open it on the map.
 9. **Find my soul country** 💞 — a just-for-fun quiz on the front page. Seven questions probe your news taste (favorite sections, storylines) and your **values** — is it OK to roast the leader? individual lives or collective glory? tradition or skyscrapers? — and match you against each country's media-projected value profile. Every country is scored by the LLM on five 0–10 value axes (critical voice, individualism, openness, tradition, optimism), judged from its actual headlines *and* its press-freedom reality, so state-mandated cheerfulness doesn't pass for optimism and freedom-lovers don't get matched to propaganda states. Matching itself is pure database math — zero LLM tokens per quiz.
@@ -68,12 +68,22 @@ A **paywall** can gate the historical archive: free callers see the last `FREE_W
 - `SESSION_TTL_DAYS` (default 30), `MAGIC_LINK_TTL_MIN` (default 30), `SESSION_COOKIE` (default `wh_session`), `COOKIE_SECURE` (set `1` behind HTTPS).
 - Email delivery (optional): `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SMTP_STARTTLS` (default on). If no `SMTP_HOST` is set, the magic link is logged server-side and returned in the API response (`AUTH_DEV_MODE`, auto-on without SMTP) so the flow is testable before email is wired — **turn this off in production.**
 
-Subscriptions are stored on the `users` table (`is_subscribed`). Stripe is not wired yet; flip a test user manually:
+Subscriptions are stored on the `users` table (`is_subscribed`) and driven by **Stripe** (`headlines/billing.py` — no Stripe SDK, stdlib HMAC + urllib only):
+
+- Checkout is a Stripe **Payment Link**. Signed-in unpaid users get it as `upgrade_url` in `/api/auth/me` (and the paywall banners link it), with `client_reference_id=<user id>` and their email prefilled so the webhook can match the account.
+- `POST /api/stripe/webhook` (signature-verified, exempt from the rate limiter) handles `checkout.session.completed` (grants + stores the Stripe customer id) and `customer.subscription.created/updated/deleted` (renewals, dunning, cancellation — `active`/`trialing`/`past_due` keep access). The Stripe dashboard's webhook endpoint must point at `https://pressprism.com/api/stripe/webhook`.
+- Settings load env-first, then `keeees.ke`, then `stripe.keys` at the project root (gitignored; KEY=value lines): `STRIPE_WEBHOOK_SECRET`, `STRIPE_PAYMENT_LINK`, and `STRIPE_API_KEY` (a restricted key, stored for future API work — the webhook flow never calls Stripe).
+
+Manual override — also the repair path when a paid checkout matches no account (the webhook logs the customer id):
 
 ```sh
 uv run python -m headlines sub you@example.com            # grant
 uv run python -m headlines sub you@example.com --revoke    # revoke
 ```
+
+## Admin management page
+
+`ADMIN_EMAILS` (env or `keeees.ke`, comma-separated) names the accounts that count as administrators — empty (the default) means no admins and the whole surface is off. Admins sign in like anyone else; their account menu then shows a **Management** link to `/admin`: all accounts (created date, verified, member, password set, language, favorited countries) plus backend health — scheduler, relay, database size, and the rate limiter's busiest API clients of the last hour with their 429 counts. Non-admins get a 404 for `/admin` and a 401/403 from `/api/admin/*`; admin status can only come from the setting, never from the API.
 
 ## Data model (SQLite)
 
@@ -92,3 +102,4 @@ uv run python -m headlines sub you@example.com --revoke    # revoke
 - `GET /api/trends?unit=day|week|month&code=XX` — per-period top events (with new/up/down change badges) and categories, for the world or one country.
 - Most endpoints accept `since`/`until` (`YYYY-MM-DD`, local days) for time filtering.
 - `POST /api/match` — quiz matching: `{categories: [...], frames: [...], values: {critical_voice: 0-10, ...}}` → ranked countries with match %, shared-value reasons, and worldview.
+- `GET /api/admin/overview` — admin only (`ADMIN_EMAILS`): all accounts with favorites, DB size, rate-limiter state.

@@ -17,6 +17,12 @@ services:
       # baked resend.api file). Must be a verified-domain sender, else it falls
       # back to onboarding@resend.dev (delivers to the account owner only).
       RESEND_FROM: "Press Prism <login@pressprism.com>"
+      # Relay-outage alerts (see ingest.check_relay_health): emailed when the
+      # residential relay stops checking in for RELAY_STALE_HOURS (default 6),
+      # at most once per ALERT_COOLDOWN_HOURS (default 24). Unset = no emails.
+      ALERT_EMAIL: bbtiggger@gmail.com
+      # Admin allow-list: these accounts see /admin + /api/admin (see auth.py).
+      ADMIN_EMAILS: bertiejin@gmail.com
       FASTEMBED_CACHE: /app/data/fastembed
       SCRAPE_INTERVAL_MIN: "20"
     volumes:

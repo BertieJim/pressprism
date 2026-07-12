@@ -10,20 +10,24 @@ import time
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import auth, country_detail, db, ingest
+from . import admin, auth, billing, country_detail, db, ingest, ratelimit, worldgraph
 from .incremental import run_cycle
 
 STATIC_DIR = Path(__file__).parent / "static"
 SCRAPE_INTERVAL_MIN = float(os.environ.get("SCRAPE_INTERVAL_MIN", "20"))
 
 app = FastAPI(title="Press Prism")
+app.add_middleware(ratelimit.RateLimitMiddleware)
 app.include_router(auth.router)
+app.include_router(admin.router)
+app.include_router(billing.router)
 app.include_router(ingest.router)
 app.include_router(country_detail.router)
+app.include_router(worldgraph.router)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 _scheduler_state = {"last_cycle": None, "running": False, "new_last_cycle": 0}
 
@@ -36,6 +40,12 @@ def _scheduler_loop():
             _scheduler_state["new_last_cycle"] = new
         except Exception as e:  # noqa: BLE001 — keep the scheduler alive
             print(f"[scheduler] cycle failed: {e}", flush=True)
+        try:
+            # Rides the cycle cadence: emails ALERT_EMAIL if the residential
+            # relay (the only source for IP-blocked outlets) has gone silent.
+            ingest.check_relay_health()
+        except Exception as e:  # noqa: BLE001
+            print(f"[scheduler] relay health check failed: {e}", flush=True)
         _scheduler_state["running"] = False
         _scheduler_state["last_cycle"] = db.now()
         time.sleep(SCRAPE_INTERVAL_MIN * 60)
@@ -50,6 +60,27 @@ def _start_scheduler():
 @app.get("/")
 def index():
     return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/about")
+def about_page():
+    return FileResponse(STATIC_DIR / "about.html")
+
+
+@app.get("/admin")
+def admin_page(user: dict = Depends(auth.current_user)):
+    # The shell itself holds no data (the API is what's gated), but 404-ing
+    # non-admins keeps the URL indistinguishable from a route that doesn't exist.
+    if not auth.user_is_admin(user):
+        raise HTTPException(404, "Not Found")
+    return FileResponse(STATIC_DIR / "admin.html")
+
+
+@app.get("/robots.txt")
+def robots():
+    # Crawlers may index the pages; the JSON API is off limits (it's also
+    # rate-limited — see ratelimit.RateLimitMiddleware).
+    return PlainTextResponse("User-agent: *\nDisallow: /api/\nAllow: /\n")
 
 
 _CODE_RE = re.compile(r"^[A-Za-z]{2}$")
@@ -97,16 +128,22 @@ def overview(since: str = None, until: str = None,
             "latest": r["latest"],
             "top_categories": [], "top_frames": [], "pulse": None, "themes": [],
         }
+    # The scraper commits between these SELECTs: a country whose FIRST row of
+    # the window lands mid-request shows up here but not in `countries` (bites
+    # hardest just after local midnight, when every count restarts from zero).
+    # Skip it — the next poll picks it up whole.
     for r in conn.execute(f"""
         SELECT code, category, COUNT(*) AS n FROM headlines
         WHERE category IS NOT NULL AND {where} GROUP BY code, category
     """, params):
-        countries[r["code"]]["top_categories"].append([r["category"], r["n"]])
+        if r["code"] in countries:
+            countries[r["code"]]["top_categories"].append([r["category"], r["n"]])
     for r in conn.execute(f"""
         SELECT code, frame, COUNT(*) AS n FROM headlines
         WHERE frame IS NOT NULL AND {where} GROUP BY code, frame
     """, params):
-        countries[r["code"]]["top_frames"].append([r["frame"], r["n"]])
+        if r["code"] in countries:
+            countries[r["code"]]["top_frames"].append([r["frame"], r["n"]])
     for c in countries.values():
         c["top_categories"].sort(key=lambda x: -x[1])
         c["top_frames"].sort(key=lambda x: -x[1])
@@ -355,6 +392,8 @@ def stats():
         "headlines": h["n"], "countries": h["c"], "outlets": h["o"],
         "latest": h["latest"], "seen_candidates": seen,
         "scheduler": {**_scheduler_state, "interval_min": SCRAPE_INTERVAL_MIN},
+        # None = no relay feeding this server (local dev); see ingest.relay_status
+        "relay": ingest.relay_status(),
     }
 
 
