@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Management · Press Prism</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0e15">
+<link rel="icon" type="image/svg+xml" href="/static/logo.svg">
+<link rel="preload" href="/static/fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/spectral-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/theme.css?v=4">
+<style>
+  header { padding: 14px 30px; display: flex; align-items: center; gap: 14px; }
+  header .brand .logo { width: 27px; height: 27px; }
+  header .wordmark { font-size: 16.5px; }
+  header nav { margin-left: auto; }
+  header nav a { color: var(--dim); font-size: 13px; text-decoration: none; }
+  header nav a:hover { color: var(--accent-2); }
+
+  main { max-width: 980px; margin: 0 auto; padding: 38px 30px 70px; }
+
+  h1 { font: 700 30px/1.2 var(--serif); margin: 0 0 6px; }
+  .pagesub { font-size: 13.5px; color: var(--faint); margin: 0 0 30px; }
+
+  .overline { font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase;
+              color: var(--faint); margin: 0 0 14px; font-weight: 600; }
+  section { margin-top: 44px; }
+
+  .stats { display: flex; gap: 34px; flex-wrap: wrap; }
+  .stat { display: flex; flex-direction: column; gap: 2px; }
+  .stat b { font-size: 25px; font-weight: 700; letter-spacing: -.3px; line-height: 1.1; }
+  .stat b i { font-style: normal; font-size: 14px; font-weight: 600; color: var(--dim); }
+  .stat span { font-size: 10.5px; color: var(--faint); text-transform: uppercase;
+               letter-spacing: .08em; font-weight: 500; }
+
+  .health { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 12px; }
+  .hcard { background: var(--panel); border: 1px solid var(--line);
+           border-radius: var(--r-l); padding: 14px 16px; }
+  .hcard h3 { margin: 0 0 8px; font: 600 13px/1 var(--sans); color: var(--dim);
+              text-transform: uppercase; letter-spacing: .07em; }
+  .hcard .big { font-size: 17px; font-weight: 650; margin-bottom: 4px; }
+  .hcard .sub { font-size: 12.5px; color: var(--faint); line-height: 1.55; }
+  .ok  { color: var(--pos); }
+  .bad { color: var(--neg); }
+
+  .tablewrap { overflow-x: auto; border: 1px solid var(--line);
+               border-radius: var(--r-l); background: var(--panel); }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th { text-align: left; font-size: 10.5px; text-transform: uppercase;
+       letter-spacing: .07em; color: var(--faint); font-weight: 600;
+       padding: 10px 14px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 10px 14px; border-bottom: 1px solid var(--line);
+       vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .mail { font-weight: 550; }
+  .muted { color: var(--faint); }
+  .yes { color: var(--pos); font-weight: 600; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; max-width: 340px; }
+  .chip { background: var(--panel2); border: 1px solid var(--line);
+          border-radius: 999px; padding: 2px 8px; font-size: 12px;
+          white-space: nowrap; }
+
+  .gate { margin: 80px auto; max-width: 460px; text-align: center;
+          color: var(--dim); font-size: 15px; line-height: 1.7; }
+  .gate a { color: var(--accent-2); }
+
+  .loading { color: var(--faint); font-size: 13.5px; }
+
+  footer { text-align: center; color: var(--faint);
+           font: italic 400 13px/1.5 var(--serif);
+           padding: 28px 20px 44px; border-top: 1px solid var(--line); margin-top: 66px; }
+
+  @media (max-width: 720px) {
+    main { padding: 26px 16px 50px; }
+    .stats { gap: 22px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="/">
+    <img class="logo" src="/static/logo.svg" alt="Press Prism logo">
+    <span class="wordmark">Press Prism</span>
+  </a>
+  <nav><a href="/">World front page →</a></nav>
+</header>
+<hr class="spectrum-rule">
+
+<main id="main">
+  <p class="loading">Loading…</p>
+</main>
+
+<footer>Press Prism — management.</footer>
+
+<script>
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+function flag(code) {
+  if (!/^[A-Z]{2}$/.test(code) || code === 'XK') return '🏳️';
+  return String.fromCodePoint(...[...code].map(c => 0x1F1A5 + c.charCodeAt(0)));
+}
+function fmtBytes(n) {
+  if (n == null) return '—';
+  if (n >= 1e9) return (n / 1e9).toFixed(2) + ' GB';
+  if (n >= 1e6) return (n / 1e6).toFixed(1) + ' MB';
+  return Math.round(n / 1e3) + ' kB';
+}
+const day = ts => (ts || '').slice(0, 10) || '—';
+
+function gate(msg) {
+  document.getElementById('main').innerHTML =
+    `<div class="gate">${msg}<br><br><a href="/">← Back to the front page</a></div>`;
+}
+
+function favChips(codes) {
+  if (!codes || !codes.length) return '<span class="muted">—</span>';
+  return `<div class="chips">${codes.map(c =>
+    `<span class="chip">${flag(String(c))} ${esc(c)}</span>`).join('')}</div>`;
+}
+
+function userRows(users) {
+  return users.map(u => `<tr>
+    <td class="num muted">${u.id}</td>
+    <td class="mail">${esc(u.email)}</td>
+    <td class="muted">${esc(day(u.created))}</td>
+    <td>${u.email_verified ? '<span class="yes">✓</span>' : '<span class="muted">–</span>'}</td>
+    <td>${u.is_subscribed ? '<span class="yes">★</span>' : '<span class="muted">–</span>'}</td>
+    <td>${u.has_password ? '<span class="yes">✓</span>' : '<span class="muted">–</span>'}</td>
+    <td class="muted">${esc(u.preferred_lang)}</td>
+    <td>${favChips(u.favorites)}</td>
+  </tr>`).join('');
+}
+
+function trafficRows(rl) {
+  if (!rl) return '<tr><td colspan="4" class="muted">No limiter in this process.</td></tr>';
+  if (rl.disabled) return '<tr><td colspan="4" class="muted">Rate limiter is disabled (RATE_LIMIT_DISABLED=1).</td></tr>';
+  if (!rl.top.length) return '<tr><td colspan="4" class="muted">No API clients in the last hour.</td></tr>';
+  return rl.top.map(c => `<tr>
+    <td class="mail">${esc(c.client)}</td>
+    <td class="num">${c.last_min}</td>
+    <td class="num">${c.last_hour}</td>
+    <td class="num${c.rejected ? ' bad' : ''}">${c.rejected}</td>
+  </tr>`).join('');
+}
+
+function render(ov, st) {
+  const sch = st && st.scheduler;
+  const relay = st && st.relay;
+  const rl = ov.backend.rate_limit;
+  document.getElementById('main').innerHTML = `
+  <h1>Management</h1>
+  <p class="pagesub">Visible to admin accounts only. Accounts, favorites and backend health.</p>
+
+  <div class="stats">
+    <span class="stat"><b>${ov.user_count}</b><span>accounts</span></span>
+    <span class="stat"><b>${st ? Number(st.headlines).toLocaleString('en-US') : '—'}</b><span>headlines</span></span>
+    <span class="stat"><b>${st ? st.countries : '—'}</b><span>countries</span></span>
+    <span class="stat"><b>${st ? st.outlets : '—'}</b><span>outlets</span></span>
+    <span class="stat"><b>${st ? Number(st.seen_candidates).toLocaleString('en-US') : '—'}</b><span>candidates seen</span></span>
+    <span class="stat"><b>${fmtBytes(ov.backend.db_size_bytes)}</b><span>database</span></span>
+  </div>
+
+  <section>
+    <h2 class="overline">Backend</h2>
+    <div class="health">
+      <div class="hcard"><h3>Scrape scheduler</h3>
+        ${sch ? `<div class="big ${sch.running ? 'ok' : ''}">${sch.running ? 'cycle running' : 'idle'}</div>
+        <div class="sub">every ${Math.round(sch.interval_min)} min · last cycle finished
+          ${esc(sch.last_cycle || 'not yet')}${sch.last_cycle ? ' UTC' : ''} ·
+          ${sch.new_last_cycle} new last cycle</div>`
+        : '<div class="big muted">unknown</div><div class="sub">/api/stats unavailable</div>'}
+      </div>
+      <div class="hcard"><h3>Blocked-outlet relay</h3>
+        ${relay ? `<div class="big ${relay.stale ? 'bad' : 'ok'}">${relay.stale ? 'STALE' : 'healthy'}</div>
+        <div class="sub">last beat ${relay.age_hours}h ago · ${esc(relay.last)}</div>`
+        : '<div class="big muted">none</div><div class="sub">no relay feeds this server</div>'}
+      </div>
+      <div class="hcard"><h3>Rate limiter</h3>
+        ${rl && !rl.disabled ? `<div class="big">${rl.per_min}/min · ${rl.per_hour}/hr</div>
+        <div class="sub">${rl.tracked_clients} client${rl.tracked_clients === 1 ? '' : 's'} active in the last hour</div>`
+        : `<div class="big ${rl ? 'bad' : 'muted'}">${rl ? 'disabled' : 'not present'}</div>
+        <div class="sub">${rl ? 'RATE_LIMIT_DISABLED=1 is set' : 'no middleware in this process'}</div>`}
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="overline">Accounts (${ov.user_count})</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th class="num">#</th><th>Email</th><th>Created</th><th>Verified</th>
+        <th>Member</th><th>Password</th><th>Lang</th><th>Favorites</th></tr></thead>
+      <tbody>${ov.users.length ? userRows(ov.users)
+        : '<tr><td colspan="8" class="muted">No accounts yet.</td></tr>'}</tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2 class="overline">API traffic (last hour, busiest clients)</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Client</th><th class="num">Last minute</th>
+        <th class="num">Last hour</th><th class="num">Rejected (429)</th></tr></thead>
+      <tbody>${trafficRows(rl)}</tbody>
+    </table></div>
+  </section>`;
+}
+
+(async () => {
+  let me = null;
+  try { me = await fetch('/api/auth/me').then(r => r.json()); } catch {}
+  if (!me || !me.logged_in) { gate('Sign in on the front page first.'); return; }
+  if (!me.is_admin) { gate('This page is for administrators.'); return; }
+  const [ovR, stR] = await Promise.all([fetch('/api/admin/overview'), fetch('/api/stats')]);
+  if (!ovR.ok) { gate('Could not load the management data (HTTP ' + ovR.status + ').'); return; }
+  const ov = await ovR.json();
+  const st = stR.ok ? await stR.json() : null;
+  render(ov, st);
+})();
+</script>
+</body>
+</html>

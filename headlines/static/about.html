@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About · Press Prism</title>
+<meta name="description" content="What Press Prism is, why we built it, and how to read it — the world's front pages collected every twenty minutes, translated, explained and laid side by side.">
+<meta name="theme-color" content="#0b0e15">
+<meta property="og:title" content="About Press Prism">
+<meta property="og:description" content="The same news, refracted through every nation's newsroom — what we aim to do, and how to use it.">
+<link rel="icon" type="image/svg+xml" href="/static/logo.svg">
+<link rel="preload" href="/static/fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/spectral-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/spectral-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/theme.css?v=4">
+<style>
+  header { padding: 14px 30px; display: flex; align-items: center; gap: 14px; }
+  header .brand .logo { width: 27px; height: 27px; }
+  header .wordmark { font-size: 16.5px; }
+  header nav { margin-left: auto; }
+  header nav a { color: var(--dim); font-size: 13px; text-decoration: none; }
+  header nav a:hover { color: var(--accent-2); }
+
+  main { max-width: 880px; margin: 0 auto; padding: 46px 30px 70px; }
+
+  /* ---- hero ---- */
+  .hero h1 { font: 700 42px/1.16 var(--serif); margin: 0 0 20px; letter-spacing: .002em; }
+  .hero h1 em { font-style: italic;
+    background: linear-gradient(95deg, #e8925a, #26ac80 52%, #4da3ff);
+    -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lede { font: 400 17px/1.75 var(--serif); color: var(--dim); max-width: 64ch; margin: 0; }
+  .lede b { color: var(--text); font-weight: 600; }
+
+  .stats { display: flex; gap: 38px; flex-wrap: wrap; margin: 34px 0 0; }
+  .stat { display: flex; flex-direction: column; gap: 2px; }
+  .stat b { font-size: 27px; font-weight: 700; letter-spacing: -.3px; line-height: 1.1; }
+  .stat b i { font-style: normal; font-size: 15px; font-weight: 600; color: var(--dim); }
+  .stat span { font-size: 10.5px; color: var(--faint); text-transform: uppercase;
+               letter-spacing: .08em; font-weight: 500; }
+
+  section { margin-top: 58px; }
+  .overline { font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase;
+              color: var(--faint); margin: 0 0 18px; font-weight: 600; }
+  .prose p { font-size: 15px; line-height: 1.75; color: var(--dim); max-width: 70ch;
+             margin: 0 0 14px; }
+  .prose b { color: var(--text); font-weight: 550; }
+
+  /* ---- pipeline steps ---- */
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .step { background: var(--panel); border: 1px solid var(--line);
+          border-radius: var(--r-l); padding: 18px 19px 17px; position: relative;
+          overflow: hidden; }
+  .step::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 2px;
+                  background: var(--spectrum); opacity: .45; }
+  .step .k { font: italic 600 14px/1 var(--serif); color: var(--faint); }
+  .step h3 { font: 600 17.5px/1.3 var(--serif); margin: 8px 0 8px; }
+  .step p { font-size: 13.5px; line-height: 1.65; color: var(--dim); margin: 0; }
+  .step p b { color: var(--text); font-weight: 550; }
+
+  /* ---- how-to guide ---- */
+  .g-row { display: flex; gap: 20px; padding: 19px 4px; border-bottom: 1px solid var(--line); }
+  .g-row:last-child { border-bottom: none; }
+  .g-row .no { font: italic 600 15px/1.5 var(--serif); color: var(--faint);
+               width: 26px; flex-shrink: 0; }
+  .g-row h3 { margin: 0 0 6px; font: 600 16.5px/1.35 var(--serif); }
+  .g-row h3 .where { color: var(--faint); font: 600 10px/1 var(--sans);
+    text-transform: uppercase; letter-spacing: .09em; margin-left: 9px;
+    background: var(--panel2); border-radius: 999px; padding: 3px 9px;
+    vertical-align: 2px; white-space: nowrap; }
+  .g-row p { margin: 0; font-size: 14px; line-height: 1.7; color: var(--dim);
+             max-width: 74ch; }
+  .g-row b { color: var(--text); font-weight: 550; }
+
+  /* ---- colour legend ---- */
+  .legend-row { display: flex; align-items: center; gap: 12px; padding: 8px 0;
+                font-size: 14px; color: var(--dim); flex-wrap: wrap; }
+  .legend-row .dots { display: inline-flex; gap: 14px; }
+  .legend-row .dots span { display: inline-flex; align-items: center; gap: 7px;
+                           color: var(--text); font-size: 13.5px; }
+  .ramp { width: 150px; height: 8px; border-radius: 4px; flex-shrink: 0;
+          background: linear-gradient(90deg, #2b537f, #4b8dd4, #7fc0ff); }
+  .tone-demo { width: 150px; flex-shrink: 0; }
+
+  .limits { font: italic 400 14px/1.75 var(--serif); color: var(--faint);
+            border-left: 2px solid var(--line2); padding-left: 18px;
+            margin-top: 54px; max-width: 66ch; }
+
+  .cta { display: flex; gap: 12px; margin-top: 44px; flex-wrap: wrap; }
+  .cta .btn { padding: 10px 20px; font-size: 14px; }
+
+  footer { text-align: center; color: var(--faint); font: italic 400 13px/1.5 var(--serif);
+           padding: 28px 20px 44px; border-top: 1px solid var(--line); margin-top: 76px; }
+
+  @media (max-width: 720px) {
+    main { padding: 30px 18px 50px; }
+    .hero h1 { font-size: 31px; }
+    .steps { grid-template-columns: 1fr; }
+    .stats { gap: 24px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="/">
+    <img class="logo" src="/static/logo.svg" alt="Press Prism logo">
+    <span class="wordmark">Press Prism</span>
+  </a>
+  <nav><a href="/">World front page →</a></nav>
+</header>
+<hr class="spectrum-rule">
+
+<main>
+  <section class="hero" style="margin-top:0">
+    <h1>The same news, <em>refracted</em><br>through every nation&rsquo;s newsroom.</h1>
+    <p class="lede">When two countries disagree, their newspapers disagree first. The same
+      summit is a triumph in one capital and a provocation in the next; a story that leads
+      every front page in one country never appears in another. That gap is usually
+      invisible, because nobody can read forty languages. <b>Press Prism makes it
+      visible</b> — not to tell you who is right, but to show you, side by side, what
+      everyone is being told, so you can judge for yourself.</p>
+    <div class="stats" id="livestats">
+      <span class="stat"><b>130,000+</b><span>headlines collected</span></span>
+      <span class="stat"><b>163</b><span>countries</span></span>
+      <span class="stat"><b>177</b><span>outlets watched</span></span>
+      <span class="stat"><b>20<i>&hairsp;min</i></b><span>refresh cycle</span></span>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="overline">How it works</h2>
+    <div class="steps">
+      <div class="step"><span class="k">01</span>
+        <h3>Collect</h3>
+        <p>Scrapers read the front pages of <b>177 mainstream outlets</b> — state-run and
+           independent — across 163 countries, around the clock, every twenty minutes.</p>
+      </div>
+      <div class="step"><span class="k">02</span>
+        <h3>Understand</h3>
+        <p>A language model separates real headlines from clutter, <b>translates them into
+           English</b>, and makes the implicit explicit — &ldquo;RN&rdquo; becomes
+           &ldquo;Rassemblement National, far-right French party.&rdquo; Every headline is
+           scored for topic, tone, framing, and the countries it mentions.</p>
+      </div>
+      <div class="step"><span class="k">03</span>
+        <h3>Compare</h3>
+        <p>Headlines telling the same story are clustered into <b>world events</b>, so you
+           can see who covers a story, who ignores it, who cheers and who scowls — and how
+           that changes over time.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="overline">How to use it</h2>
+
+    <div class="g-row"><span class="no">01</span>
+      <div><h3>Country cards <span class="where">Front page</span></h3>
+      <p>Every card is one country&rsquo;s media, summarized live: a one-sentence
+         <b>pulse</b>, its current obsessions as tags, and a tone bar. <b>Click a card</b>
+         to read the headlines behind it — in English, with the original text kept
+         alongside and unfamiliar names explained. Star countries to pin them first, and
+         use the time tabs to rewind to any day.</p></div>
+    </div>
+
+    <div class="g-row"><span class="no">02</span>
+      <div><h3>&ldquo;The world is split on&hellip;&rdquo; <span class="where">Front page</span></h3>
+      <p>The day&rsquo;s most divisive story, with every covering country&rsquo;s flag
+         placed by the tone of its coverage — <b>critics to the left, cheerleaders to the
+         right</b>. Click a flag to read that country&rsquo;s version, or open the whole
+         event on the map.</p></div>
+    </div>
+
+    <div class="g-row"><span class="no">03</span>
+      <div><h3>World events map <span class="where">World events tab</span></h3>
+      <p>Pick an event from the ranked list and the map lights up everyone covering it,
+         <b>colored by how warmly they cover it</b>. Or switch the lens to media values —
+         critical voice, individualism, openness, tradition, optimism — scored 0&ndash;10
+         for each country from its actual coverage.</p></div>
+    </div>
+
+    <div class="g-row"><span class="no">04</span>
+      <div><h3>Trends <span class="where">Trends tab</span></h3>
+      <p>What the world cared about, period by period — day by day, week by week, month by
+         month — with markers for stories that are <b>rising ▲, fading ▼, or new</b>. Add
+         countries to compare their obsessions side by side; click any story to see it on
+         the map.</p></div>
+    </div>
+
+    <div class="g-row"><span class="no">05</span>
+      <div><h3>Country in depth <span class="where">Country pages</span></h3>
+      <p>Open any country (the ↗ next to its name) for the full record: a <b>day strip</b>
+         of volume and tone for every day we&rsquo;ve watched, complete headlines for each
+         day, and an <b>Analysis</b> tab — who its press mentions, who mentions it back,
+         and its top people and topics for any day, week, or month.</p></div>
+    </div>
+
+    <div class="g-row"><span class="no">06</span>
+      <div><h3>Your soul country <span class="where">The quiz</span></h3>
+      <p>Seven questions about your news taste and values, matched against every
+         country&rsquo;s media profile. Zero seriousness, <b>one hundred percent real
+         data</b>.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="overline">Reading the colours</h2>
+    <div class="legend-row">
+      <span class="dots">
+        <span><i class="dot" style="background:var(--pos)"></i>positive</span>
+        <span><i class="dot" style="background:var(--neu)"></i>neutral</span>
+        <span><i class="dot" style="background:var(--neg)"></i>negative</span>
+      </span>
+      <span>— wherever these three appear (cards, day strips, the map), they mean the
+        <b style="color:var(--text)">tone of coverage</b>, never our judgment of the story.</span>
+    </div>
+    <div class="legend-row">
+      <span class="ramp" role="img" aria-label="dark-to-bright blue scale, 0 to 10"></span>
+      <span>— in values mode, brighter means more of the chosen trait (0&ndash;10).</span>
+    </div>
+    <div class="legend-row" style="color:var(--faint); font-size:13px">
+      Colour never works alone: every tone and score is also written out in words, on the
+      mark or on hover.
+    </div>
+  </section>
+
+  <p class="limits">Honest limits: headlines are machine-translated and machine-classified,
+    and an occasional slip gets through. An outlet missing for a day can mean a quiet news
+    day — or a website that blocks robots. Read Press Prism as a lens on the world&rsquo;s
+    media, not a verdict on the world.</p>
+
+  <div class="cta">
+    <a class="btn btn-primary" href="/">Explore the world front page →</a>
+    <a class="btn btn-spectrum" href="/#quiz">💞 Find my soul country</a>
+  </div>
+</main>
+
+<footer>Press Prism — the same news, refracted through every nation&rsquo;s newsroom.</footer>
+
+<script>
+fetch('/api/stats').then(r => r.json()).then(st => {
+  document.getElementById('livestats').innerHTML = `
+    <span class="stat"><b>${Number(st.headlines).toLocaleString('en-US')}</b><span>headlines collected</span></span>
+    <span class="stat"><b>${st.countries}</b><span>countries</span></span>
+    <span class="stat"><b>${st.outlets}</b><span>outlets watched</span></span>
+    <span class="stat"><b>${Math.round(st.scheduler.interval_min)}<i>&hairsp;min</i></b><span>refresh cycle</span></span>`;
+}).catch(() => {});   // static fallback numbers already in the markup
+</script>
+</body>
+</html>

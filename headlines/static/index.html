@@ -4,225 +4,436 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Press Prism: World Headlines</title>
+<meta name="description" content="The same news, refracted through every nation's newsroom — live headlines from 180+ mainstream outlets in 160 countries, translated, explained and compared.">
+<meta name="theme-color" content="#0b0e15">
+<meta property="og:title" content="Press Prism — World Headlines">
+<meta property="og:description" content="The same news, refracted through every nation's newsroom. Compare what every country's media cares about right now.">
 <link rel="icon" type="image/svg+xml" href="/static/logo.svg">
-<link rel="stylesheet" href="/static/theme.css">
+<link rel="preload" href="/static/fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/inter-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/spectral-latin-400-italic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/theme.css?v=4">
 <style>
-  header { padding: 22px 28px 10px; display: flex; flex-wrap: wrap;
-           align-items: center; gap: 14px; }
-  .brand { display: flex; align-items: center; gap: 11px; }
-  .brand .logo { display: block; width: 38px; height: 38px; flex-shrink: 0; }
-  h1 { font-size: 22px; margin: 0; line-height: 1.15; letter-spacing: .2px; }
-  .tagline { color: var(--dim); font-size: 12.5px; margin-top: 1px; }
-  #stats { color: var(--dim); font-size: 13px; }
-  #controls { padding: 0 28px 16px; display: flex; gap: 10px; flex-wrap: wrap; }
-  #search, #sort, #mapmode, #daypick { background: var(--panel); color: var(--text);
-    border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: 14px;
-    color-scheme: dark; }
-  #search { width: 260px; }
-  #grid { display: grid; gap: 14px; padding: 0 28px 40px;
-          grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
-          padding: 14px 16px; cursor: pointer; transition: border-color .15s; }
-  .card:hover { border-color: var(--accent); }
-  .card h2 { margin: 0 0 6px; font-size: 16px; display: flex; align-items: center; gap: 8px; }
-  .card h2 .n { margin-left: auto; color: var(--dim); font-size: 12px; font-weight: normal; }
-  .fav { background: none; border: none; cursor: pointer; font-size: 17px; line-height: 1;
-    color: var(--dim); padding: 0 1px; flex-shrink: 0; transition: color .15s, transform .1s; }
-  .fav:hover { color: #f5c451; transform: scale(1.2); }
-  .fav.on { color: #f5c451; }
-  .pulse { color: var(--text); font-size: 13.5px; margin: 4px 0 8px; min-height: 20px; }
-  .pulse.empty { color: var(--dim); font-style: italic; }
-  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 9px; }
-  .chip { background: var(--panel2); border: 1px solid var(--line); color: var(--dim);
-          border-radius: 999px; padding: 1px 9px; font-size: 11.5px; }
-  .chip.theme { color: var(--accent); border-color: #2c4a6e; }
-  a.chip.src { color: var(--dim); text-decoration: none; }
-  a.chip.src:hover { color: var(--accent); border-color: #2c4a6e; }
-  .srclink { color: var(--dim); text-decoration: none; border-bottom: 1px dotted var(--line); }
-  .srclink:hover { color: var(--accent); border-color: var(--accent); }
-  .tonebar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; margin-bottom: 7px; }
-  .tonebar div { height: 100%; }
-  .meta { color: var(--dim); font-size: 12px; }
-  /* drawer */
-  #overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; }
-  #drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(680px, 95vw);
-            background: var(--bg); border-left: 1px solid var(--line); display: none;
-            flex-direction: column; }
-  #drawer.open, #overlay.open { display: flex; }
-  #drawer header { border-bottom: 1px solid var(--line); padding: 18px 24px; }
-  #dtitle a.ctry-link { color: inherit; text-decoration: none;
-    border-bottom: 1px dashed var(--line); }
-  #dtitle a.ctry-link:hover { color: var(--accent); border-color: var(--accent); }
-  #dtitle .ext { font-size: .8em; color: var(--dim); }
-  #dlist { overflow-y: auto; padding: 12px 24px 30px; }
-  .hl { border-bottom: 1px solid var(--line); padding: 12px 0; }
-  .hl .en { font-size: 15px; }
-  .hl .orig { color: var(--dim); font-size: 12.5px; margin-top: 3px; }
-  .hl .tags { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-  .ent { color: var(--dim); font-size: 12px; margin-top: 5px; }
-  .ent b { color: var(--text); font-weight: 600; }
-  #close { background: none; border: none; color: var(--dim); font-size: 22px;
-           cursor: pointer; float: right; }
-  /* quiz */
-  #quizbtn { background: linear-gradient(120deg, #2a5fa8, #7a3fb0); color: #fff;
-    border: none; border-radius: 8px; padding: 8px 16px; font-size: 14px;
-    cursor: pointer; font-weight: 600; }
-  #quizbtn:hover { filter: brightness(1.15); }
-  #quiz { position: fixed; inset: 0; background: rgba(8,10,14,.92); display: none;
-          align-items: center; justify-content: center; z-index: 10; overflow-y: auto; }
-  #quiz.open { display: flex; }
-  #qcard { background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
-           width: min(620px, 94vw); padding: 28px 32px; margin: 30px 0; }
-  #qcard h2 { margin: 0 0 4px; font-size: 20px; }
-  #qprogress { color: var(--dim); font-size: 12px; margin-bottom: 14px; }
-  .qopts { display: flex; flex-wrap: wrap; gap: 9px; margin: 16px 0 22px; }
-  .qopt { background: var(--panel2); border: 1px solid var(--line); color: var(--text);
-          border-radius: 10px; padding: 9px 14px; font-size: 14px; cursor: pointer; }
-  .qopt.sel { border-color: var(--accent); background: #1d3250; }
-  .qnav { display: flex; gap: 10px; justify-content: flex-end; }
-  .qnav button { background: var(--panel2); color: var(--text); border: 1px solid var(--line);
-                 border-radius: 8px; padding: 8px 18px; font-size: 14px; cursor: pointer; }
-  .qnav button.primary { background: var(--accent); color: #08111d; border: none; font-weight: 600; }
-  .qnav button:disabled { opacity: .4; cursor: default; }
-  #winner { text-align: center; }
-  #winner .bigflag { font-size: 64px; }
-  #winner .match { color: var(--accent); font-size: 15px; font-weight: 700; }
-  #winner .why { text-align: left; margin: 14px auto 4px; color: var(--dim);
-                 font-size: 13.5px; max-width: 480px; }
-  #winner .why li { margin: 3px 0; }
-  .runners { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 16px; }
-  .runner { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px;
-            padding: 6px 12px; font-size: 13px; cursor: pointer; }
-  /* view tabs + map */
-  .tabs { display: flex; gap: 4px; background: var(--panel); border: 1px solid var(--line);
-          border-radius: 8px; padding: 3px; }
-  .tab { border: none; background: none; color: var(--dim); padding: 6px 14px;
-         border-radius: 6px; font-size: 14px; cursor: pointer; }
-  .tab.active { background: var(--panel2); color: var(--text); }
+  /* ================= header ================= */
+  header { padding: 20px 30px 16px; display: flex; flex-wrap: wrap;
+           align-items: center; gap: 12px 26px; }
+  .brand-copy h1 { font: 600 21px/1.1 var(--serif); margin: 0; letter-spacing: .01em; }
+  #statbar { display: flex; align-items: center; gap: 20px; margin-left: auto;
+             flex-wrap: wrap; }
+  .stat { display: flex; flex-direction: column; gap: 1px; line-height: 1.2; }
+  .stat b { font-size: 15.5px; font-weight: 600; letter-spacing: .01em; }
+  .stat span { font-size: 10.5px; color: var(--faint); text-transform: uppercase;
+               letter-spacing: .08em; font-weight: 500; }
+  #scrapestat { display: flex; align-items: center; gap: 7px; color: var(--faint);
+                font-size: 11.5px; }
+  #scrapestat .live { width: 7px; height: 7px; border-radius: 50%; background: var(--pos);
+                      box-shadow: 0 0 0 0 rgba(38, 172, 128, .5); }
+  #scrapestat .live.on { animation: pulse 1.6s infinite; }
+  @keyframes pulse { 70% { box-shadow: 0 0 0 7px rgba(38, 172, 128, 0); } }
+  #relaywarn { color: #ecc46e; font-size: 11.5px; cursor: help; }
+
+  /* ================= toolbar ================= */
+  #controls { position: sticky; top: 0; z-index: 20; display: flex; align-items: center;
+    gap: 10px; flex-wrap: wrap; padding: 12px 30px;
+    background: rgba(11, 14, 21, .8);
+    backdrop-filter: blur(16px) saturate(1.25);
+    -webkit-backdrop-filter: blur(16px) saturate(1.25);
+    border-bottom: 1px solid var(--line); }
+  #search { width: 250px; }
   #timetabs .tab { display: flex; flex-direction: column; align-items: center;
-         justify-content: center; padding: 3px 14px; line-height: 1; }
-  #timetabs .tsub { font-size: 9.5px; margin-top: 2px; letter-spacing: .03em; opacity: .65; }
-  #mapview { display: none; padding: 0 28px 40px; gap: 16px;
-             grid-template-columns: minmax(280px, 380px) 1fr; }
-  #mapview.open { display: grid; }
-  #eventlist { max-height: calc(100vh - 150px); overflow-y: auto; display: flex;
-               flex-direction: column; gap: 8px; }
-  .ev { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
-        padding: 10px 14px; cursor: pointer; }
-  .ev:hover { border-color: var(--accent); }
-  .ev.sel { border-color: var(--accent); background: #15233a; }
-  .ev .t { font-size: 14px; font-weight: 600; }
-  .ev .d { color: var(--dim); font-size: 12px; margin-top: 2px; }
-  .ev .m { color: var(--accent); font-size: 11.5px; margin-top: 4px; }
-  #mappane { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-  #mapmodes { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  #map { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
-  #map path.country { fill: #232c3a; stroke: #0e1116; stroke-width: .5; }
-  #map path.country.lit { cursor: pointer; }
-  #maplegend { color: var(--dim); font-size: 12px; display: flex; gap: 14px;
-               flex-wrap: wrap; align-items: center; }
-  .lg { display: inline-flex; align-items: center; gap: 5px; }
-  .sw { width: 13px; height: 13px; border-radius: 3px; display: inline-block; }
-  #evdetail { max-height: 320px; overflow-y: auto; background: var(--panel);
-              border: 1px solid var(--line); border-radius: 12px; padding: 6px 18px 14px; }
-  #evdetail h3 { font-size: 14px; margin: 12px 0 4px; }
-  #evdetail .hl { padding: 7px 0; }
-  #maptip { position: fixed; pointer-events: none; background: var(--panel2);
-            border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px;
-            font-size: 12.5px; max-width: 300px; display: none; z-index: 20; }
-  /* trends */
-  #trendview { display: none; padding: 0 28px 40px; }
-  #trendview.open { display: block; }
-  #trendctl { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
-  #trendpick { background: var(--panel); color: var(--text); border: 1px solid var(--line);
-                  border-radius: 8px; padding: 8px 12px; font-size: 14px; color-scheme: dark; }
-  #trendscopes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .tscope { display: inline-flex; align-items: center; gap: 4px; background: var(--panel2);
-            border: 1px solid var(--line); border-radius: 999px; padding: 4px 5px 4px 12px; font-size: 13px; }
-  .tscope-x { background: none; border: none; color: var(--dim); cursor: pointer; font-size: 13px;
-              line-height: 1; padding: 1px 6px; border-radius: 50%; }
-  .tscope-x:hover { color: var(--text); background: var(--line); }
-  #trendcols { display: flex; flex-direction: column; gap: 26px; }
-  .tgroup-h { font-size: 15px; font-weight: 600; color: var(--text); margin-bottom: 10px;
-              display: flex; align-items: center; gap: 8px; }
-  .trow { display: flex; gap: 14px; overflow-x: auto; align-items: flex-start; padding-bottom: 10px; }
-  .tcol { min-width: 290px; max-width: 320px; background: var(--panel);
-          border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px;
-          flex-shrink: 0; }
-  .tcol h2 { margin: 0; font-size: 15px; display: flex; justify-content: space-between;
-             align-items: baseline; }
-  .tcol h2 .n { color: var(--dim); font-size: 12px; font-weight: normal; }
-  .tcol .cats { color: var(--dim); font-size: 11.5px; margin: 6px 0 10px;
-                border-bottom: 1px solid var(--line); padding-bottom: 8px; }
-  .tev { display: flex; gap: 8px; align-items: baseline; padding: 5px 0;
-         font-size: 13px; cursor: pointer; border-radius: 6px; }
-  .tev:hover { color: var(--accent); }
-  .tev .badge { font-size: 11px; width: 26px; flex-shrink: 0; text-align: center; }
-  .badge.up { color: var(--pos); } .badge.down { color: var(--neg); }
-  .badge.new { color: var(--accent); }
-  .tev .cnt { color: var(--dim); font-size: 11.5px; margin-left: auto; flex-shrink: 0; }
-  .tnote { color: var(--dim); font-size: 13px; font-style: italic; padding: 30px 0; }
-  /* accounts + paywall */
-  #authbox { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-  .authnote { color: var(--dim); font-size: 13px; }
-  .authlink { background: var(--panel); border: 1px solid var(--line); color: var(--text);
-    border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer;
-    text-decoration: none; display: inline-block; }
-  .authlink:hover { border-color: var(--accent); }
-  .authlink-cta { background: var(--accent); color: #08111d; border-color: var(--accent);
-    font-weight: 600; }
-  .authlink-cta:hover { background: #6db4ff; border-color: #6db4ff; }
-  #paywallbar { margin: 0 28px 16px; padding: 10px 16px; border-radius: 10px;
-    background: #1d2a3f; border: 1px solid #2c4a6e; font-size: 13.5px;
+         justify-content: center; padding: 3px 13px; line-height: 1.2; }
+  #timetabs .tsub { font-size: 9px; letter-spacing: .05em; opacity: .6;
+                    text-transform: uppercase; }
+  #quizbtn { margin-left: auto; }
+
+  /* ================= world at a glance ================= */
+  #glance { margin: 22px 30px 4px; padding: 18px 22px 14px; position: relative;
+            overflow: hidden; animation: fadeup .5s var(--ease) backwards; }
+  #glance::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 2px;
+                    background: var(--spectrum); opacity: .5; }
+  #glance .g-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  #glance .g-title { font: 500 19px/1.3 var(--serif); }
+  #glance .g-title a { color: var(--text); text-decoration: none;
+    border-bottom: 1px dashed var(--line2); transition: border-color .15s, color .15s; }
+  #glance .g-title a:hover { color: var(--accent-2); border-color: var(--accent-line); }
+  #glance .g-meta { color: var(--faint); font-size: 12px; }
+  #glance .g-tools { margin-left: auto; display: inline-flex; align-items: center;
+    gap: 12px; flex-wrap: wrap; }
+  #glance .g-toggle { padding: 2px; border-radius: 8px; }
+  #glance .g-toggle .tab { padding: 2.5px 10px; font-size: 11.5px; border-radius: 6px; }
+  #glance .g-open { font-size: 12.5px; color: var(--accent);
+    text-decoration: none; white-space: nowrap; }
+  #glance .g-open:hover { color: var(--accent-2); }
+  #swarm { position: relative; margin: 14px 6px 6px; }
+  #swarm .axis { position: absolute; inset: auto 0 14px 0; height: 1px;
+                 background: var(--line2); }
+  #swarm .mid { position: absolute; bottom: 8px; left: 50%; width: 1px; top: 0;
+                background: var(--line); }
+  #swarm .fl { position: absolute; font-size: 15px; line-height: 1;
+    transform: translateX(-50%); cursor: pointer; transition: transform .12s var(--ease);
+    filter: saturate(.92); }
+  #swarm .fl:hover { transform: translateX(-50%) scale(1.35); z-index: 2; }
+  #swarm .more { position: absolute; transform: translateX(-50%); font-size: 9.5px;
+    color: var(--faint); font-weight: 600; }
+  .g-axislab { display: flex; justify-content: space-between; color: var(--faint);
+    font-size: 11px; margin: 0 6px; }
+  .g-axislab .pos { color: #4cc79a; } .g-axislab .neg { color: #e87f8e; }
+
+  /* --- glance, camps mode: compact world-camps force graph --- */
+  #glance .g-exp { color: var(--faint); font-size: 12px; margin: 9px 0 0; }
+  #campsmini { display: block; width: 100%; height: 240px; margin-top: 2px; }
+  /* level-of-detail: minor countries stay hidden until the user zooms in */
+  #campsvg .minor { display: none; }
+  #campsvg g.reveal .minor { display: revert; }
+  #campsmini text, #campsvg text { font-family: var(--sans); pointer-events: none;
+    user-select: none; }
+  .g-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; }
+  .lgc { display: inline-flex; align-items: center; gap: 6px; color: var(--dim);
+         font-size: 11px; }
+  .lgc i { width: 12px; height: 12px; border-radius: 50%; border: 2.5px solid;
+           background: var(--panel3); flex-shrink: 0; }
+
+  /* ================= country cards ================= */
+  #grid { display: grid; gap: 16px; padding: 18px 30px 48px;
+          grid-template-columns: repeat(auto-fill, minmax(335px, 1fr)); }
+  .card { background: linear-gradient(180deg, var(--panel2), var(--panel) 55%);
+          border: 1px solid var(--line); border-radius: var(--r-l);
+          padding: 15px 17px 13px; cursor: pointer; box-shadow: var(--shadow-1);
+          transition: border-color .18s var(--ease), transform .18s var(--ease),
+                      box-shadow .18s var(--ease);
+          display: flex; flex-direction: column; }
+  .card:hover { border-color: var(--line2); transform: translateY(-2px);
+                box-shadow: var(--shadow-2); }
+  .card.enter { animation: fadeup .45s var(--ease) backwards; }
+  .card h2 { margin: 0; font-size: 15.5px; font-weight: 600; letter-spacing: .01em;
+             min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card-top { display: flex; align-items: center; gap: 9px; }
+  .card-top .cflag { font-size: 19px; line-height: 1; flex-shrink: 0;
+                     filter: saturate(.9); }
+  .card-top .cid { flex: 1; min-width: 0; }   /* min-width lets the h2 ellipsis */
+  .card-top .ccont { font-size: 9.5px; color: var(--faint); text-transform: uppercase;
+                     letter-spacing: .13em; font-weight: 500; line-height: 1.35;
+                     margin-top: 1px; white-space: nowrap; overflow: hidden;
+                     text-overflow: ellipsis; }
+  .card-top .n { margin-left: auto; color: var(--faint); font-size: 11.5px;
+                 font-variant-numeric: tabular-nums; flex-shrink: 0; }
+  .fav { background: none; border: none; cursor: pointer; font-size: 16px; line-height: 1;
+    color: var(--faint); padding: 0 1px; flex-shrink: 0;
+    transition: color .15s, transform .12s var(--ease); }
+  .fav:hover { color: #ecc46e; transform: scale(1.25); }
+  .fav.on { color: #ecc46e; }
+  .pulse { font: italic 400 14.5px/1.5 var(--serif); color: var(--dim);
+           margin: 8px 0 10px; display: -webkit-box; -webkit-line-clamp: 4;
+           -webkit-box-orient: vertical; overflow: hidden; }
+  .card .pulse { min-height: 44px; }
+  .pulse.empty { color: var(--faint); }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .card .chips { margin-bottom: 12px; }
+  .card-foot { margin-top: auto; }
+  .card-foot .meta { color: var(--faint); font-size: 11.5px; margin-top: 8px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* ================= drawer ================= */
+  /* Layer ladder: camps overlay 28 < drawer 31/32 (a node click in the full
+     graph opens a country on top of it) < quiz/auth scrims 44 (a modal opened
+     FROM the drawer must cover it) < tooltips 50. */
+  #campsfull.scrim { z-index: 28; }
+  #overlay { position: fixed; inset: 0; background: rgba(5, 8, 14, .6); display: none;
+             z-index: 31; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+  #drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(700px, 96vw);
+            background: var(--bg); border-left: 1px solid var(--line2); display: none;
+            flex-direction: column; z-index: 32; box-shadow: var(--shadow-pop); }
+  #drawer.open { display: flex; animation: slidein .26s var(--ease); }
+  #overlay.open { display: block; animation: fadein .2s var(--ease); }
+  @keyframes slidein { from { transform: translateX(40px); opacity: 0; } }
+  #drawer header { border-bottom: 1px solid var(--line); padding: 18px 26px 14px;
+                   display: block; }
+  #dtitle { margin: 0 0 2px; font-size: 20px; }
+  #dtitle a.ctry-link { color: inherit; text-decoration: none; font-weight: 600; }
+  #dtitle a.ctry-link:hover { color: var(--accent-2); }
+  #dtitle a.ctry-link:hover .ext { color: var(--accent-2); }
+  #dtitle .ext { font-size: .72em; color: var(--faint); }
+  #dpulse { margin: 4px 0 0; }
+  #close { background: none; border: none; color: var(--faint); font-size: 20px;
+           cursor: pointer; float: right; padding: 2px 6px; border-radius: 7px;
+           transition: color .15s, background .15s; }
+  #close:hover { color: var(--text); background: var(--panel2); }
+  #dlist { overflow-y: auto; padding: 10px 26px 34px; overscroll-behavior: contain; }
+  .hl { padding: 11px 12px 10px 14px; border-bottom: 1px solid var(--line);
+        border-left: 2px solid transparent; border-radius: 2px 10px 10px 2px; }
+  .hl:hover { background: var(--panel); }
+  .hl .en { font-size: 14.5px; line-height: 1.5; }
+  .hl .orig { color: var(--faint); font-size: 12.5px; margin-top: 3px; }
+  .hl .tags { margin-top: 7px; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .ent { color: var(--dim); font-size: 12px; margin-top: 7px; line-height: 1.6; }
+  .ent b { color: var(--text); font-weight: 500;
+           border-bottom: 1px dotted var(--line2); }
+  .srclink { color: var(--dim); text-decoration: none;
+             border-bottom: 1px dotted var(--line2); }
+  .srclink:hover { color: var(--accent-2); border-color: var(--accent-line); }
+  /* event-scoped drawer section (map, event mode, covering country) */
+  #dlist .dsec { display: block; margin: 14px 2px 2px; }
+  #dlist .dsec.divider { margin-top: 28px; }
+  #dlist .devtitle { font: 500 17px/1.35 var(--serif); margin: 2px 2px 8px; }
+
+  .aboutlink { color: var(--dim); font-size: 13px; text-decoration: none;
+               transition: color .15s var(--ease); }
+  .aboutlink:hover { color: var(--text); }
+
+  /* ================= first-visit welcome ================= */
+  #welcome { margin: 14px 30px 0; padding: 9px 16px; border-radius: var(--r-m);
+    background: linear-gradient(90deg, var(--accent-tint), transparent 70%), var(--panel);
+    border: 1px solid var(--line); font-size: 13px; color: var(--dim);
+    display: none; gap: 10px 14px; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; }
+  #welcome.open { display: flex; animation: fadeup .4s var(--ease) backwards; }
+  #welcome b { color: var(--text); }
+  #welcome .wactions { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+  #welcome .nudgeclose { background: none; border: none; color: var(--faint);
+    cursor: pointer; font-size: 15px; padding: 0 2px; line-height: 1; }
+  #welcome .nudgeclose:hover { color: var(--text); }
+
+  /* ================= banners ================= */
+  #paywallbar { margin: 16px 30px 0; padding: 10px 16px; border-radius: var(--r-m);
+    background: var(--accent-tint); border: 1px solid var(--accent-line); font-size: 13.5px;
     display: none; gap: 12px; align-items: center; flex-wrap: wrap; }
   #paywallbar.open { display: flex; }
-  #signinnudge { margin: 0 28px 16px; padding: 8px 16px; border-radius: 10px;
+  #signinnudge { margin: 16px 30px 0; padding: 8px 16px; border-radius: var(--r-m);
     background: var(--panel); border: 1px solid var(--line); font-size: 13px;
-    display: none; gap: 10px; align-items: center; justify-content: space-between; }
+    color: var(--dim); display: none; gap: 10px; align-items: center;
+    justify-content: space-between; }
   #signinnudge.open { display: flex; }
-  #signinnudge .nudgeclose { background: none; border: none; color: var(--dim);
+  #signinnudge .nudgeclose { background: none; border: none; color: var(--faint);
     cursor: pointer; font-size: 15px; padding: 0 2px; line-height: 1; }
   #signinnudge .nudgeclose:hover { color: var(--text); }
-  #authmodal { position: fixed; inset: 0; background: rgba(8,10,14,.92); display: none;
-    align-items: center; justify-content: center; z-index: 30; }
-  #authmodal.open { display: flex; }
-  #authcard { background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
-    width: min(420px, 92vw); padding: 26px 28px; }
-  #authcard h2 { margin: 0 0 6px; font-size: 19px; }
+
+  /* ================= world events map ================= */
+  #mapview { display: none; padding: 20px 30px 48px; gap: 18px;
+             grid-template-columns: minmax(300px, 390px) 1fr; }
+  #mapview.open { display: grid; }
+  #eventlist { max-height: calc(100vh - 175px); overflow-y: auto; display: flex;
+               flex-direction: column; gap: 9px; padding: 2px 4px 12px 2px; }
+  .ev { position: relative; background: var(--panel); border: 1px solid var(--line);
+        border-radius: var(--r-m); padding: 11px 14px 10px 16px; cursor: pointer;
+        transition: border-color .15s var(--ease), background .15s var(--ease); }
+  .ev::before { content: ''; position: absolute; left: -1px; top: 10px; bottom: 10px;
+        width: 3px; border-radius: 3px; background: transparent;
+        transition: background .15s var(--ease); }
+  .ev:hover { border-color: var(--line2); }
+  .ev.sel { border-color: var(--accent-line); background: var(--panel2); }
+  .ev.sel::before { background: var(--accent); }
+  .ev .t { font-size: 13.5px; font-weight: 600; line-height: 1.4; display: flex; gap: 8px; }
+  .ev .t .rank { color: var(--faint); font-weight: 500;
+                 font-variant-numeric: tabular-nums; }
+  .ev .d { color: var(--dim); font-size: 12px; margin-top: 3px; line-height: 1.45; }
+  .ev .m { color: var(--faint); font-size: 11.5px; margin-top: 6px; display: flex;
+           align-items: center; gap: 7px; flex-wrap: wrap; }
+  .ev .m .flags { letter-spacing: 2px; filter: saturate(.88); }
+  #mappane { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  #mapmodes { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  #map { background:
+      radial-gradient(120% 90% at 50% 8%, rgba(77, 163, 255, .05), transparent 55%),
+      var(--panel);
+    border: 1px solid var(--line); border-radius: var(--r-l); box-shadow: var(--shadow-1); }
+  #map path.country { fill: #1c2536; stroke: #0a0d14; stroke-width: .5;
+                      transition: filter .12s; }
+  #map path.country.lit { cursor: pointer; }
+  #map path.country.lit:hover { filter: brightness(1.3); }
+  /* connections mode: visible arc + a fat invisible twin as the hover target */
+  #map path.arc { fill: none; stroke-linecap: round; pointer-events: none;
+                  transition: stroke-opacity .12s; }
+  #map path.archit { fill: none; stroke: transparent; stroke-width: 10;
+                     pointer-events: stroke; cursor: pointer; }
+  #maplegend { color: var(--dim); font-size: 12px; display: flex; gap: 6px 14px;
+               flex-wrap: wrap; align-items: center; }
+  .lg { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { width: 12px; height: 12px; border-radius: 3.5px; display: inline-block; }
+  #evdetail { max-height: 330px; overflow-y: auto; background: var(--panel);
+              border: 1px solid var(--line); border-radius: var(--r-l);
+              padding: 8px 18px 14px; overscroll-behavior: contain; }
+  #evdetail h3 { font-size: 13.5px; margin: 14px 0 2px; display: flex;
+                 align-items: center; gap: 7px; }
+  #evdetail h3 .cnt { color: var(--faint); font-size: 11.5px; font-weight: 400; }
+  #evdetail .hl { padding: 7px 10px 7px 12px; }
+  #evdetail > .meta { color: var(--dim); font-size: 12.5px; }
+  #evdetail .evtitle { font: 500 17px/1.35 var(--serif); margin: 8px 0 2px; }
+
+  /* ================= trends ================= */
+  #trendview { display: none; padding: 20px 30px 48px; }
+  #trendview.open { display: block; }
+  #trendctl { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 18px;
+              align-items: center; }
+  #trendscopes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .tscope { display: inline-flex; align-items: center; gap: 4px; background: var(--panel2);
+            border: 1px solid var(--line); border-radius: 999px;
+            padding: 4px 5px 4px 13px; font-size: 13px; }
+  .tscope-x { background: none; border: none; color: var(--faint); cursor: pointer;
+              font-size: 12px; line-height: 1; padding: 3px 7px; border-radius: 50%; }
+  .tscope-x:hover { color: var(--text); background: var(--panel3); }
+  #trendcols { display: flex; flex-direction: column; gap: 30px; }
+  .tgroup-h { font: 600 17px/1.2 var(--serif); margin-bottom: 12px;
+              display: flex; align-items: center; gap: 8px; }
+  .trow { display: flex; gap: 14px; overflow-x: auto; align-items: stretch;
+          padding-bottom: 12px; scroll-snap-type: x proximity; }
+  .tcol { min-width: 295px; max-width: 325px; background: var(--panel);
+          border: 1px solid var(--line); border-radius: var(--r-l); padding: 15px 17px;
+          flex-shrink: 0; scroll-snap-align: start; box-shadow: var(--shadow-1); }
+  .tcol h2 { margin: 0; font-size: 14.5px; font-weight: 600; display: flex;
+             justify-content: space-between; align-items: baseline; gap: 8px; }
+  .tcol h2 .n { color: var(--faint); font-size: 11.5px; font-weight: 400;
+                font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tcol .cats { color: var(--faint); font-size: 11.5px; margin: 7px 0 10px;
+                border-bottom: 1px solid var(--line); padding-bottom: 9px;
+                line-height: 1.6; }
+  .tev { display: flex; gap: 8px; align-items: baseline; padding: 5.5px 6px;
+         margin: 0 -6px; font-size: 13px; cursor: pointer; border-radius: 7px;
+         line-height: 1.45; transition: background .13s var(--ease); }
+  .tev:hover { background: var(--panel2); }
+  .tev:hover > span:nth-child(2) { color: var(--accent-2); }
+  .tev .cnt { color: var(--faint); font-size: 11.5px; margin-left: auto;
+              flex-shrink: 0; font-variant-numeric: tabular-nums; }
+  .tnote { color: var(--faint); font-size: 13.5px; font-style: italic;
+           font-family: var(--serif); padding: 26px 0; }
+
+  /* ================= quiz ================= */
+  #qcard { width: min(640px, 94vw); padding: 30px 34px 26px; margin: 30px 0; }
+  #qcard h2 { margin: 0 0 6px; font: 600 22px/1.3 var(--serif); }
+  #qprogress { color: var(--faint); font-size: 12px; margin-bottom: 6px; }
+  .qbar { height: 3px; background: var(--panel3); border-radius: 2px; overflow: hidden;
+          margin: 10px 0 18px; }
+  .qbar i { display: block; height: 100%; background: var(--spectrum);
+            border-radius: 2px; transition: width .3s var(--ease); }
+  .qopts { display: flex; flex-wrap: wrap; gap: 9px; margin: 14px 0 24px; }
+  .qopt { background: var(--panel2); border: 1px solid var(--line); color: var(--text);
+          border-radius: var(--r-m); padding: 10px 15px; font-size: 14px; cursor: pointer;
+          transition: border-color .14s var(--ease), background .14s var(--ease),
+                      transform .14s var(--ease); }
+  .qopt:hover { border-color: var(--line2); transform: translateY(-1px); }
+  .qopt.sel { border-color: var(--accent-line); background: var(--accent-tint);
+              color: var(--accent-2); }
+  .qnav { display: flex; gap: 10px; justify-content: flex-end; }
+  #winner { text-align: center; }
+  #winner .bigflag { font-size: 68px; line-height: 1.25; display: inline-block;
+    filter: drop-shadow(0 6px 26px rgba(77, 163, 255, .28)); }
+  #winner .match { color: var(--accent-2); font-size: 15px; font-weight: 700; }
+  #winner .why { text-align: left; margin: 16px auto 4px; color: var(--dim);
+                 font-size: 13.5px; max-width: 480px; }
+  #winner .why li { margin: 4px 0; }
+  .runners { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
+             margin-top: 18px; }
+  .runner { background: var(--panel2); border: 1px solid var(--line); border-radius: 999px;
+            padding: 6px 14px; font-size: 13px; cursor: pointer;
+            transition: border-color .14s, background .14s; }
+  .runner:hover { border-color: var(--line2); background: var(--panel3); }
+
+  /* ================= world camps: full-screen explore ================= */
+  #campscard { width: min(1500px, 96vw); height: min(880px, calc(100vh - 40px));
+               margin: 20px 0; padding: 0; display: flex; flex-direction: column;
+               overflow: hidden; }
+  .cf-head { display: flex; align-items: center; gap: 8px 18px; flex-wrap: wrap;
+             padding: 16px 22px 6px; }
+  .cf-title { font: 600 20px/1.2 var(--serif); margin-right: 4px; }
+  .cf-note { color: var(--faint); font-size: 12px; margin-left: auto; }
+  .cf-x { background: none; border: none; color: var(--faint); font-size: 19px;
+          cursor: pointer; padding: 2px 8px; border-radius: 7px;
+          transition: color .15s, background .15s; }
+  .cf-x:hover { color: var(--text); background: var(--panel3); }
+  .cf-legend { display: inline-flex; flex-wrap: wrap; gap: 4px 14px; }
+  .cf-sub { color: var(--faint); font-size: 12px; padding: 0 22px 12px;
+            border-bottom: 1px solid var(--line); }
+  #campsvg { flex: 1; min-height: 0; width: 100%; display: block; cursor: grab; }
+  #campsvg:active { cursor: grabbing; }
+
+  /* ================= auth ================= */
+  #authbox { display: flex; align-items: center; gap: 8px; }
+  .authnote { color: var(--faint); font-size: 12.5px; }
+  .authlink { display: inline-flex; align-items: center; gap: 6px;
+    background: var(--panel); border: 1px solid var(--line); color: var(--text);
+    border-radius: var(--r-s); padding: 6px 12px; font-size: 13px; cursor: pointer;
+    text-decoration: none; font-weight: 500;
+    transition: border-color .15s var(--ease), background .15s var(--ease); }
+  .authlink:hover { border-color: var(--line2); background: var(--panel2); }
+  .authlink-cta { background: var(--accent); border-color: var(--accent);
+    color: #071120; font-weight: 600; }
+  .authlink-cta:hover { background: var(--accent-2); border-color: var(--accent-2); }
+  .qnav button { background: var(--panel2); color: var(--text);
+    border: 1px solid var(--line); border-radius: var(--r-s); padding: 8px 18px;
+    font-size: 14px; cursor: pointer; font-weight: 500;
+    transition: border-color .15s var(--ease), background .15s var(--ease); }
+  .qnav button:hover { border-color: var(--line2); }
+  .qnav button.primary { background: var(--accent); color: #071120;
+    border-color: var(--accent); font-weight: 600; }
+  .qnav button.primary:hover { background: var(--accent-2); border-color: var(--accent-2); }
+  .qnav button:disabled { opacity: .4; cursor: default; }
+  #winner .match b { display: block; font: 700 42px/1.15 var(--sans);
+    color: var(--text); letter-spacing: -.5px; }
+  #authcard { width: min(430px, 92vw); padding: 28px 30px 24px; }
+  #authcard h2 { margin: 0 0 6px; font: 600 21px/1.25 var(--serif); }
   #authcard p { color: var(--dim); font-size: 13.5px; margin: 0 0 16px; }
-  #authemail, .authinput { width: 100%; background: var(--panel2); color: var(--text);
-    border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 14px;
-    margin-bottom: 8px; color-scheme: dark; }
-  #authcard h3 { font-size: 13.5px; margin: 18px 0 4px; color: var(--text); }
+  #authemail, .authinput { width: 100%; margin-bottom: 8px; padding: 10px 12px;
+    font-size: 14px; background: var(--panel); color: var(--text);
+    border: 1px solid var(--line); border-radius: var(--r-s);
+    font-family: var(--sans); color-scheme: dark; }
+  #authemail:hover, .authinput:hover { border-color: var(--line2); }
+  #authemail:focus, .authinput:focus { outline: none; border-color: var(--accent-line);
+    box-shadow: 0 0 0 3px rgba(77, 163, 255, .12); }
+  #authemail::placeholder, .authinput::placeholder { color: var(--faint); }
+  #authcard h3 { font-size: 13.5px; margin: 18px 0 4px; }
   #authcard .sub { color: var(--dim); font-size: 12.5px; margin: 0 0 8px; }
-  .authmsg { font-size: 12.5px; margin: 4px 0 0; min-height: 15px; }
+  .authmsg { font-size: 12.5px; margin: 6px 0 0; min-height: 15px; }
   .authmsg.err { color: var(--neg); } .authmsg.ok { color: var(--pos); }
-  .acctsec { border-top: 1px solid var(--line); padding-top: 6px; margin-top: 12px; }
-  .linkbtn { background: none; border: none; color: var(--accent); cursor: pointer;
-    font-size: 13px; padding: 0; text-decoration: underline; }
+  .acctsec { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 14px; }
+
+  /* ================= responsive ================= */
+  @media (max-width: 900px) {
+    header { padding: 16px 18px 12px; gap: 10px 18px; }
+    #statbar { gap: 14px; }
+    #controls { padding: 10px 18px; }
+    #glance, #paywallbar, #signinnudge, #welcome { margin-left: 18px; margin-right: 18px; }
+    #grid, #mapview, #trendview { padding-left: 18px; padding-right: 18px; }
+    #mapview { grid-template-columns: 1fr; }
+    #mappane { order: -1; }
+    #eventlist { max-height: 340px; }
+  }
+  @media (max-width: 560px) {
+    .stat { display: none; }
+    #search { width: 100%; }
+    #quizbtn { margin-left: 0; }
+    #controls { position: static; }   /* wrapped toolbar is tall — don't pin it */
+  }
 </style>
 </head>
 <body>
 <header>
-  <div class="brand">
+  <a class="brand" href="/">
     <img class="logo" src="/static/logo.svg" alt="Press Prism logo">
-    <div>
-      <h1>Press Prism: World Headlines</h1>
-      <div class="tagline">The same news, refracted through every nation's newsroom</div>
+    <div class="brand-copy">
+      <h1>Press Prism</h1>
+      <div class="tagline">The same news, refracted through every nation&rsquo;s newsroom</div>
     </div>
-  </div>
-  <span id="stats">loading…</span>
+  </a>
+  <div id="statbar"><span id="stats" style="display:contents"></span></div>
+  <a class="aboutlink" href="/about">About</a>
   <span id="authbox"></span>
 </header>
+<hr class="spectrum-rule">
+<div id="welcome">
+  <span>✦&ensp;<b>New here?</b> Press Prism lays the world&rsquo;s front pages side by
+    side — what every country&rsquo;s media cares about right now, and where they
+    disagree.</span>
+  <span class="wactions">
+    <a class="linkbtn" href="/about">How it works &amp; how to read it →</a>
+    <button class="nudgeclose" onclick="dismissWelcome()" title="Dismiss" aria-label="Dismiss">×</button>
+  </span>
+</div>
 <div id="controls">
   <div class="tabs">
     <button class="tab active" id="tab-countries" onclick="switchView('countries')">Countries</button>
-    <button class="tab" id="tab-map" onclick="switchView('map')">🗺️ World events</button>
-    <button class="tab" id="tab-trends" onclick="switchView('trends')">📈 Trends</button>
+    <button class="tab" id="tab-map" onclick="switchView('map')">World events</button>
+    <button class="tab" id="tab-trends" onclick="switchView('trends')">Trends</button>
   </div>
-  <input id="search" placeholder="Search country, theme, pulse…">
-  <select id="sort">
+  <input id="search" class="field" type="search" placeholder="Search country, theme, pulse…">
+  <select id="sort" class="field">
     <option value="country">Sort: country A–Z</option>
     <option value="count">Sort: most headlines</option>
     <option value="positive">Sort: most positive</option>
@@ -234,20 +445,22 @@
     <button class="tab" data-w="7" onclick="setWindow('7', this)"><span>7 days</span><span class="tsub">headlines</span></button>
     <button class="tab" data-w="30" onclick="setWindow('30', this)"><span>30 days</span><span class="tsub">headlines</span></button>
   </div>
-  <input type="date" id="daypick" title="see one specific day"
+  <input type="date" id="daypick" class="field" title="see one specific day"
          onchange="setWindow('day', this)">
-  <button id="quizbtn" onclick="startQuiz()">💞 Find my soul country</button>
+  <button id="quizbtn" class="btn btn-spectrum" onclick="startQuiz()">💞 Find my soul country</button>
 </div>
 
 <div id="paywallbar"></div>
 <div id="signinnudge"></div>
+<section id="glance" class="panel" style="display:none" aria-label="Most divided story"></section>
 
 <div id="mapview">
   <div id="eventlist"></div>
   <div id="mappane">
     <div id="mapmodes">
-      <select id="mapmode" onchange="mapModeChanged()">
+      <select id="mapmode" class="field" onchange="mapModeChanged()">
         <option value="event">Map: event coverage</option>
+        <option value="connections">Map: connections 🕸️</option>
         <option value="critical_voice">Map: critical voice 🗣️</option>
         <option value="individualism">Map: individualism 🧍</option>
         <option value="openness">Map: openness 🌏</option>
@@ -260,7 +473,8 @@
     <div id="evdetail"></div>
   </div>
 </div>
-<div id="maptip"></div>
+<div id="maptip" class="tip"></div>
+<div id="gtip" class="tip"></div>
 
 <div id="trendview">
   <div id="trendctl">
@@ -269,7 +483,7 @@
       <button class="tab" data-u="week" onclick="setTrendUnit('week', this)">Week by week</button>
       <button class="tab" data-u="month" onclick="setTrendUnit('month', this)">Month by month</button>
     </div>
-    <select id="trendpick" onchange="addTrendScope(this)">
+    <select id="trendpick" class="field" onchange="addTrendScope(this)">
       <option value="__add" selected>+ Add to compare…</option>
     </select>
     <div id="trendscopes"></div>
@@ -277,8 +491,24 @@
   <div id="trendcols"></div>
 </div>
 
-<div id="quiz"><div id="qcard"></div></div>
-<div id="authmodal"><div id="authcard"></div></div>
+<div id="quiz" class="scrim"><div id="qcard" class="modal-card"></div></div>
+<div id="authmodal" class="scrim"><div id="authcard" class="modal-card"></div></div>
+<div id="campsfull" class="scrim" onclick="if(event.target===this)closeCampsFull()">
+  <div id="campscard" class="modal-card" role="dialog" aria-label="World camps graph">
+    <div class="cf-head">
+      <span class="cf-title">World camps</span>
+      <span class="cf-legend" id="cf-legend"></span>
+      <span class="cf-note" id="cf-note"></span>
+      <button class="cf-x" onclick="closeCampsFull()" title="Close" aria-label="Close">✕</button>
+    </div>
+    <div class="cf-sub">Countries that mention each other pull together — node size = headline
+      volume, ring colour = continent. Scroll to zoom, drag nodes, click one to read its
+      headlines. <kbd style="color:var(--dim)">Esc</kbd> closes.</div>
+    <svg id="campsvg"></svg>
+    <div id="cf-empty" class="empty" style="display:none;padding:26px 24px">
+      The world-camps graph isn&rsquo;t available right now.</div>
+  </div>
+</div>
 <div id="grid"></div>
 
 <div id="overlay" onclick="closeDrawer()"></div>
@@ -296,6 +526,18 @@ const TONE_COLOR = {positive: 'var(--pos)', negative: 'var(--neg)', neutral: 'va
 let DATA = [];
 let FAVORITES = new Set();   // user's favourited country codes (account-backed)
 
+// Continent metadata (country cards + camps graph). Best-effort: cards render
+// without it and repaint once it lands; camps rendering awaits the promise.
+let CONTINENTS = {};
+const CONTINENTS_READY = fetch('/static/continents.json').then(r => r.json())
+  .then(d => { CONTINENTS = d || {}; if (DATA.length) render(); }).catch(() => {});
+// Validated categorical palette on the dark panel surface (CVD floor band, so
+// node labels + a legend always accompany the ring colour — never colour alone).
+const CONTINENT_COLOR = {
+  'Europe': '#3987e5', 'Asia': '#e66767', 'Africa': '#c98500',
+  'South America': '#008300', 'North America': '#d95926', 'Oceania': '#d55181',
+};
+
 function saveFavorites() {
   fetch('/api/auth/set-favorites', {
     method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -310,16 +552,35 @@ function toggleFav(ev, code) {
   saveFavorites();
   render();                                   // re-sort: favourites move to the front
 }
+// The API reckons days in the *server's* timezone; the browser's date can name
+// a different day for hours around midnight (e.g. "Today" resolving to a day
+// the server hasn't reached yet → an empty feed). Relative windows therefore
+// carry `days` and are re-derived from the server-reported day (access_dict's
+// `today`) once the first response delivers it.
+let SERVER_TODAY = null;
 // default view matches the active "Today" tab
-let WINDOW = {since: isoDay(new Date()), until: null};
+let WINDOW = {since: relSince(1), until: null, days: 1};
 
 function isoDay(d) { return d.toISOString().slice(0, 10); }
+function relSince(days) {
+  if (!SERVER_TODAY) return isoDay(new Date(Date.now() - (days - 1) * 86400000));
+  const d = new Date(SERVER_TODAY + 'T12:00:00Z');  // noon, fixed frame: DST-proof
+  d.setUTCDate(d.getUTCDate() - (days - 1));
+  return d.toISOString().slice(0, 10);
+}
 function windowQS() {
   const p = new URLSearchParams();
   if (WINDOW.since) p.set('since', WINDOW.since);
   if (WINDOW.until) p.set('until', WINDOW.until);
   const s = p.toString();
   return s ? '&' + s : '';
+}
+function windowLabel() {   // human name for the active time window
+  if (WINDOW.days === 1) return 'today';
+  if (WINDOW.days) return `last ${WINDOW.days} days`;
+  if (WINDOW.since && WINDOW.since === WINDOW.until) return WINDOW.since;
+  if (WINDOW.since) return `since ${WINDOW.since}`;
+  return 'all time';
 }
 function setWindow(mode, el) {
   document.querySelectorAll('#timetabs .tab').forEach(t => t.classList.remove('active'));
@@ -330,10 +591,7 @@ function setWindow(mode, el) {
     document.getElementById('daypick').value = '';
     el.classList.add('active');
     if (mode === 'all') WINDOW = {since: null, until: null};
-    else {
-      const since = new Date(Date.now() - (Number(mode) - 1) * 86400000);
-      WINDOW = {since: isoDay(since), until: null};
-    }
+    else WINDOW = {since: relSince(Number(mode)), until: null, days: Number(mode)};
   }
   load();
   if (MAP.ready) reloadMapData();
@@ -348,6 +606,10 @@ function esc(s) {
   return (s || '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 }
 function safeUrl(u) { return /^https?:\/\//i.test(u || '') ? u : null; }
+// Country codes are interpolated raw into onclick/href sinks; esc() doesn't
+// neutralise the ' that would break out of those. Codes are always ISO
+// alpha-2, so whitelist that shape and blank anything else.
+function safeCode(c) { return /^[A-Z]{2}$/.test(c) ? c : ''; }
 
 // Outlet as a link to the original article when we captured one, else plain.
 // `chip` renders the pill form (drawer tag row); otherwise an inline link.
@@ -360,28 +622,41 @@ function outletTag(h, chip) {
     ` title="Open on ${label}">${label} ↗</a>`;
 }
 
+function fmt(n) { return Number(n || 0).toLocaleString('en-US'); }
+
 function toneBar(t) {
   const total = t.positive + t.neutral + t.negative || 1;
+  const seg = (n, v) => n ? `<div style="flex:${n};background:var(--${v})"></div>` : '';
   return `<div class="tonebar" title="tone: ${t.positive} positive / ${t.neutral} neutral / ${t.negative} negative">
-    <div style="width:${100*t.positive/total}%;background:var(--pos)"></div>
-    <div style="width:${100*t.neutral/total}%;background:var(--neu)"></div>
-    <div style="width:${100*t.negative/total}%;background:var(--neg)"></div></div>`;
+    ${seg(t.positive, 'pos')}${seg(t.neutral, 'neu')}${seg(t.negative, 'neg')}</div>`;
 }
 
-function card(c) {
-  const themes = c.themes.map(t => `<span class="chip theme">${esc(t)}</span>`).join('');
-  const frames = c.top_frames.map(([f, n]) => `<span class="chip">${esc(f)} ×${n}</span>`).join('');
+let CARDS_ANIMATED = false;   // stagger the grid only on its first paint
+function card(c, i) {
+  const themes = c.themes.slice(0, 3).map(t => `<span class="chip theme">${esc(t)}</span>`).join('');
+  const frames = c.top_frames.slice(0, 2).map(([f, n]) => `${esc(f)} ×${n}`).join(' · ');
   const fav = FAVORITES.has(c.code);
-  return `<div class="card" onclick="openDrawer('${c.code}')">
-    <h2>${flag(c.code)} ${esc(c.country)} <span class="n">${c.count} headlines</span>
+  const anim = CARDS_ANIMATED ? '' :
+    ` style="animation-delay:${Math.min(i * 22, 420)}ms"`;
+  const cont = CONTINENTS[c.code] || '';
+  return `<div class="card${CARDS_ANIMATED ? '' : ' enter'}"${anim} onclick="openDrawer('${safeCode(c.code)}')">
+    <div class="card-top">
+      <span class="cflag">${flag(c.code)}</span>
+      <div class="cid">
+        <h2>${esc(c.country)}</h2>
+        ${cont ? `<div class="ccont">${esc(cont)}</div>` : ''}
+      </div>
+      <span class="n">${fmt(c.count)}</span>
       <button class="fav ${fav ? 'on' : ''}" aria-pressed="${fav}"
         title="${fav ? 'Remove from favourites' : 'Add to favourites'}"
-        onclick="toggleFav(event,'${c.code}')">${fav ? '★' : '☆'}</button></h2>
+        onclick="toggleFav(event,'${safeCode(c.code)}')">${fav ? '★' : '☆'}</button>
+    </div>
     <div class="pulse ${c.pulse ? '' : 'empty'}">${esc(c.pulse) || 'pulse pending…'}</div>
-    <div class="chips">${themes}</div>
-    ${toneBar(c.tones)}
-    <div class="chips">${frames}</div>
-    <div class="meta">${(c.top_categories.map(([k,n]) => k).join(' · '))}</div>
+    <div class="card-foot">
+      <div class="chips">${themes}</div>
+      ${toneBar(c.tones)}
+      ${frames ? `<div class="meta">${frames}</div>` : ''}
+    </div>
   </div>`;
 }
 
@@ -405,45 +680,506 @@ function render() {
     return ka > kb ? 1 : ka < kb ? -1 : 0;
   });
   document.getElementById('grid').innerHTML = list.map(card).join('');
+  if (list.length) CARDS_ANIMATED = true;
 }
 
 async function load() {
+  if (WINDOW.days) WINDOW.since = relSince(WINDOW.days);  // roll at server midnight
   const [ov, st] = await Promise.all([
     fetch('/api/overview?_=1' + windowQS()).then(r => r.json()),
     fetch('/api/stats').then(r => r.json()),
   ]);
+  const today = ov.access && ov.access.today;
+  if (today && today !== SERVER_TODAY) {
+    SERVER_TODAY = today;
+    // The window was built from the browser clock before the server's day was
+    // known; if that named the wrong day, refetch once instead of rendering.
+    if (WINDOW.days && WINDOW.since !== relSince(WINDOW.days)) return load();
+  }
   DATA = ov.countries;
   renderBanner(ov.access);
-  const sched = st.scheduler.running ? 'scraping now…'
-    : `next scrape ≤${st.scheduler.interval_min} min`;
-  document.getElementById('stats').textContent =
-    `${st.headlines} headlines · ${st.countries} countries · ${st.outlets} outlets · ${sched}`;
+  const sched = st.scheduler.running ? 'scraping now'
+    : `next scrape ≤${st.scheduler.interval_min}&hairsp;min`;
+  const relayWarn = st.relay && st.relay.stale
+    ? `<span id="relaywarn" title="The residential relay that feeds IP-blocked outlets last checked in ${st.relay.age_hours}h ago — their coverage is paused until it resumes.">⚠ relay silent ${Math.round(st.relay.age_hours)}h</span>`
+    : '';
+  document.getElementById('stats').innerHTML = `
+    <span class="stat"><b>${fmt(st.headlines)}</b><span>headlines</span></span>
+    <span class="stat"><b>${st.countries}</b><span>countries</span></span>
+    <span class="stat"><b>${st.outlets}</b><span>outlets</span></span>
+    <span id="scrapestat"><span class="live${st.scheduler.running ? ' on' : ''}"></span>${sched}</span>
+    ${relayWarn}`;
   render();
+  loadGlance();   // most-divided-story module rides the same time window
 }
 
-async function openDrawer(code) {
-  const c = DATA.find(x => x.code === code);
-  document.getElementById('dtitle').innerHTML =
-    `<a class="ctry-link" href="/country/${code}">${flag(code)} ${esc(c.country)} <span class="ext">↗</span></a>`;
-  document.getElementById('dpulse').textContent = c.pulse || '';
-  document.getElementById('dlist').innerHTML = 'loading…';
-  document.getElementById('drawer').classList.add('open');
-  document.getElementById('overlay').classList.add('open');
-  const d = await fetch(`/api/country/${code}?_=1` + windowQS()).then(r => r.json());
-  document.getElementById('dlist').innerHTML = d.headlines.map(h => `
-    <div class="hl">
+/* ---------- world at a glance: the story the world disagrees on ----------
+   Uses /api/events coverage tones (already computed server-side). Divergence
+   score favours events with real camps on both sides of neutral; when no
+   event is truly split, fall back to the most-covered story. The panel has a
+   second mode, "World camps" (a compact mention-graph); persisted locally. */
+let GLANCE_HAS = false;
+let GLANCE_MODE = 'split';   // 'split' | 'camps'
+try { if (localStorage.getItem('pp_glance_mode') === 'camps') GLANCE_MODE = 'camps'; } catch {}
+
+function glanceTools(link) {
+  const b = m => `<button class="tab${GLANCE_MODE === m ? ' active' : ''}"
+    onclick="setGlanceMode('${m}')">${m === 'split' ? 'Split story' : 'World camps'}</button>`;
+  return `<span class="g-tools"><span class="tabs g-toggle" role="tablist">
+    ${b('split')}${b('camps')}</span>${link}</span>`;
+}
+function setGlanceMode(m) {
+  if (m === GLANCE_MODE) return;
+  GLANCE_MODE = m;
+  try { localStorage.setItem('pp_glance_mode', m); } catch {}
+  GRAPH.miniQS = null;        // returning to camps always redraws the mini graph
+  loadGlance();
+}
+async function loadGlance() {
+  if (GLANCE_MODE === 'camps') return loadGlanceCamps();
+  return loadGlanceSplit();
+}
+
+function glanceSwarm(cov) {
+  const COLS = 25, CAP = 6, ROW = 19;
+  const cols = Array.from({length: COLS}, () => []);
+  Object.entries(cov)
+    .sort((a, b) => b[1].count - a[1].count)          // biggest voices surface first
+    .forEach(([a2, c]) => {
+      const x = Math.max(-1, Math.min(1, c.tone || 0));
+      cols[Math.round((x + 1) / 2 * (COLS - 1))].push([a2, c]);
+    });
+  const maxShown = Math.max(1, ...cols.map(c => Math.min(c.length, CAP)));
+  const H = maxShown * ROW + 30;
+  let html = '';
+  cols.forEach((list, i) => {
+    const left = (i / (COLS - 1) * 100).toFixed(2) + '%';
+    list.slice(0, CAP).forEach(([a2, c], j) => {
+      const name = (DATA.find(d => d.code === a2) || {}).country || a2;
+      const t = c.tone > 0.25 ? 'positive' : c.tone < -0.25 ? 'negative' : 'neutral';
+      html += `<span class="fl" style="left:${left};bottom:${16 + j * ROW}px"
+        title="${esc(name)} · ${c.count} headline${c.count === 1 ? '' : 's'} · ${t} (${c.tone})"
+        onclick="openDrawer('${safeCode(a2)}')">${flag(a2)}</span>`;
+    });
+    if (list.length > CAP)
+      html += `<span class="more" style="left:${left};bottom:${16 + CAP * ROW}px">+${list.length - CAP}</span>`;
+  });
+  return {html, H};
+}
+
+async function loadGlanceSplit() {
+  const host = document.getElementById('glance');
+  let events = [];
+  try { events = (await fetch('/api/events?_=1' + windowQS()).then(r => r.json())).events || []; }
+  catch (e) { /* keep whatever is on screen */ }
+  if (GLANCE_MODE !== 'split') return;   // toggled away while fetching
+  const scored = events.filter(e => e.countries >= 6).map(e => {
+    const tones = Object.values(e.coverage).map(c => c.tone || 0);
+    const neg = tones.filter(t => t <= -0.25).length;
+    const pos = tones.filter(t => t >= 0.25).length;
+    return {e, neg, pos, score: Math.min(neg, pos) * (neg + pos)};
+  }).sort((a, b) => b.score - a.score);
+  const split = scored.length && scored[0].neg >= 2 && scored[0].pos >= 2 ? scored[0].e : null;
+  const pick = split || events[0];
+  if (!pick) { host.style.display = 'none'; GLANCE_HAS = false; return; }
+  const {html, H} = glanceSwarm(pick.coverage);
+  host.innerHTML = `
+    <div class="g-head">
+      <span class="panel-title">${split ? 'The world is split on' : 'The world&rsquo;s biggest story'}</span>
+      ${glanceTools(`<a class="g-open" href="#" onclick="openGlanceEvent(${pick.id});return false">Explore on the map →</a>`)}
+    </div>
+    <div class="g-head" style="margin-top:3px">
+      <span class="g-title"><a href="#" onclick="openGlanceEvent(${pick.id});return false">${esc(pick.title)}</a></span>
+      <span class="g-meta">${fmt(pick.headlines)} headlines · ${pick.countries} countries</span>
+    </div>
+    <div id="swarm" style="height:${H}px"><span class="mid"></span><span class="axis"></span>${html}</div>
+    <div class="g-axislab"><span class="neg">← covered negatively</span><span>neutral</span><span class="pos">covered positively →</span></div>`;
+  GLANCE_HAS = true;
+  if (document.getElementById('grid').style.display !== 'none') host.style.display = '';
+}
+
+/* ---------- world camps: who mentions whom, drawn as a force graph ----------
+   GET /api/graph/world → undirected mention pairs. Fetched lazily on the first
+   toggle into camps mode, cached per time window (the 90s refresh reuses the
+   settled layout; a window change redraws). Shared renderer for the compact
+   glance graph and the full-screen explore modal. */
+let GRAPH = {data: null, qs: null, miniQS: null};
+
+async function fetchWorldGraph() {
+  const qs = windowQS();
+  if (GRAPH.data && GRAPH.qs === qs) return GRAPH.data;
+  const r = await fetch('/api/graph/world?_=1' + qs);
+  if (!r.ok) throw new Error('graph endpoint ' + r.status);
+  const d = await r.json();
+  GRAPH.data = d; GRAPH.qs = qs;
+  return d;
+}
+
+function continentLegend() {
+  return Object.entries(CONTINENT_COLOR).map(([name, col]) =>
+    `<span class="lgc"><i style="border-color:${col}"></i>${esc(name)}</span>`).join('');
+}
+
+async function loadGlanceCamps() {
+  const host = document.getElementById('glance');
+  GLANCE_HAS = true;   // even data-less, the panel must show (toggle lives here)
+  if (document.getElementById('grid').style.display !== 'none') host.style.display = '';
+  let data = null;
+  try { [data] = await Promise.all([fetchWorldGraph(), CONTINENTS_READY]); } catch {}
+  if (GLANCE_MODE !== 'camps') return;   // toggled away while fetching
+  const qs = windowQS();
+  if (data && GRAPH.miniQS === qs && host.querySelector('#campsmini g')) return;  // keep settled layout
+  const meta = data ? `${data.nodes.length} countries · ${fmt(data.edges.length)} ties · ${windowLabel()}`
+                    : windowLabel();
+  // the headline fact: the single strongest tie in this window (edges arrive
+  // strongest-first from the API)
+  let tie = '';
+  if (data && data.edges.length) {
+    const t = data.edges[0];
+    const nm = c => { const n = data.nodes.find(x => x.code === c); return esc((n && n.name) || c); };
+    tie = ` · strongest tie: ${flag(t.a)} ${nm(t.a)} ↔ ${flag(t.b)} ${nm(t.b)} (${fmt(t.count)} shared mentions)`;
+  }
+  host.innerHTML = `
+    <div class="g-head">
+      <span class="panel-title">World camps</span>
+      <span class="g-meta">${meta}</span>
+      ${glanceTools(`<a class="g-open" href="#" onclick="openCampsFull();return false">Explore the full graph →</a>`)}
+    </div>
+    <div class="g-exp">Countries that mention each other pull together — rings colour by continent${tie}</div>
+    ${data && data.nodes.length
+      ? `<svg id="campsmini"></svg><div class="g-legend">${continentLegend()}</div>`
+      : `<div class="empty">The world-camps graph isn&rsquo;t available right now.</div>`}`;
+  if (data && data.nodes.length) { renderCampsMini(data); GRAPH.miniQS = qs; }
+  else GRAPH.miniQS = null;
+}
+
+/* Long official names squeezed into pill labels; anything else over 16 chars
+   is truncated. The pill IS the node, so the name always sits inside it. */
+const SHORT_NAMES = {
+  'Bosnia and Herzegovina': 'Bosnia & Herz.', 'United Arab Emirates': 'UAE',
+  'Papua New Guinea': 'Papua N. Guinea', 'Dominican Republic': 'Dominican Rep.',
+  'Central African Republic': 'C. African Rep.', 'North Macedonia': 'N. Macedonia',
+  'Democratic Republic of the Congo': 'DR Congo', 'Republic of the Congo': 'Congo',
+  'Equatorial Guinea': 'Eq. Guinea', 'Trinidad and Tobago': 'Trinidad',
+  'Czech Republic': 'Czechia', 'Solomon Islands': 'Solomons',
+};
+function shortName(n) {
+  const s = SHORT_NAMES[n] || n || '';
+  return s.length > 16 ? s.slice(0, 15) + '…' : s;
+}
+
+/* The main-idea filter: keep only each country's strongest few ties. A full
+   mention matrix is a hairball; the per-node top-K backbone is what shows
+   camps. Returns raw {a,b,count} edges, strongest first. */
+function backboneEdges(nodes, edges, perNode, cap) {
+  const keep = new Set(nodes.map(n => n.code));
+  const es = edges.filter(e => keep.has(e.a) && keep.has(e.b));
+  const per = {};
+  es.forEach(e => {
+    (per[e.a] = per[e.a] || []).push(e);
+    (per[e.b] = per[e.b] || []).push(e);
+  });
+  const chosen = new Set();
+  Object.values(per).forEach(list =>
+    list.sort((x, y) => y.count - x.count).slice(0, perNode).forEach(e => chosen.add(e)));
+  return es.filter(e => chosen.has(e))
+    .sort((a, b) => b.count - a.count).slice(0, cap);
+}
+
+function renderCampsMini(data) {
+  const el = document.getElementById('campsmini');
+  // hidden panels (map/trends view during a background refresh) measure 0 wide
+  const W = el.clientWidth || Math.max(320, (document.body.clientWidth || 1200) - 104);
+  const H = 240;
+  // Nodes are chosen BY tie strength (walk the strongest edges until ~22
+  // countries), not by headline volume — so the pairs the graph is about
+  // (incl. the strongest-tie callout above it) are always actually drawn.
+  const byCode = {}; data.nodes.forEach(n => { byCode[n.code] = n; });
+  const codes = [];
+  for (const e of data.edges) {            // edges arrive strongest-first
+    for (const c of [e.a, e.b]) if (!codes.includes(c)) codes.push(c);
+    if (codes.length >= 22) break;
+  }
+  let nodes = codes.slice(0, 22).map(c => ({...byCode[c]}));
+  // closest-partner cut: each country keeps ONLY its strongest tie — camps
+  // appear as chains and stars around the hubs; anything left unconnected
+  // is dropped rather than floating as an orphan pill
+  const links = backboneEdges(nodes, data.edges, 1, 22)
+    .map(e => ({source: e.a, target: e.b, count: e.count}));
+  const tied = new Set(links.flatMap(l => [l.source, l.target]));
+  nodes = nodes.filter(n => tied.has(n.code));
+  drawCamps(d3.select(el).attr('viewBox', `0 0 ${W} ${H}`), nodes, links, W, H,
+    {pill: 21, font: 10.5, charge: -300, dK: 300, dMin: 40, dMax: 210,
+     ticks: 300, stretch: true, topLabels: 1, pad: 7, gx: .035, gy: .11});
+}
+
+/* Shared renderer for the mini and full camps graphs.
+   Design rules (the graph earns its keep by being read, not admired):
+   - every node is a uniform-height PILL with the country name inside —
+     no size encoding, no outside labels;
+   - only the backbone of strongest ties is drawn, width/opacity = strength
+     ("wide the wider, narrow the narrower"); the top ties carry count labels;
+   - the simulation is pre-run synchronously and painted settled — no wobble,
+     no cold-open zoom race; drag (full view) just repositions.
+   opt: pill,font, charge,dK,dMin,dMax, ticks, pad, gx,gy,
+        stretch (anisotropically fill the box — the wide glance banner),
+        core (LOD: only the N best-connected visible until zoom), topLabels. */
+function drawCamps(svg, nodes, links, W, H, opt) {
+  svg.selectAll('*').remove();
+  const tip = document.getElementById('gtip');
+  const PH = opt.pill || 24, FS = opt.font || 11;
+  nodes.forEach(n => {
+    n.label = shortName(n.name || n.code);
+    n.w = Math.max(36, n.label.length * FS * .62 + 18);
+  });
+  const maxE = d3.max(links, l => l.count) || 1;
+  const minE = d3.min(links, l => l.count) || 1;
+  const ew = d3.scaleSqrt().domain([minE, maxE]).range([1.2, PH <= 22 ? 5 : 6.5]).clamp(true);
+  const eo = d3.scaleSqrt().domain([minE, maxE]).range([.28, .55]).clamp(true);
+  links.forEach((l, i) => { l.top = i < (opt.topLabels || 0); });
+
+  // LOD rank: how connected a country is within the drawn backbone
+  const wsum = {};
+  links.forEach(l => {
+    wsum[l.source] = (wsum[l.source] || 0) + l.count;
+    wsum[l.target] = (wsum[l.target] || 0) + l.count;
+  });
+  const coreN = opt.core || nodes.length;
+  const core = new Set([...nodes].sort((a, b) =>
+    (wsum[b.code] || 0) - (wsum[a.code] || 0)).slice(0, coreN).map(n => n.code));
+  nodes.forEach(n => { n.minor = !core.has(n.code); });
+  links.forEach(l => { l.minor = !core.has(l.source) || !core.has(l.target); });
+
+  nodes.forEach((n, i) => {   // seed a spiral around the centre, not the origin
+    const a = i * 2.4, r = 16 * Math.sqrt(i + 1);
+    n.x = W / 2 + r * Math.cos(a); n.y = H / 2 + r * Math.sin(a) * .6;
+  });
+  const sim = d3.forceSimulation(nodes)
+    .force('link', d3.forceLink(links).id(d => d.code)
+      .distance(l => Math.max(opt.dMin, Math.min(opt.dMax, opt.dK / Math.sqrt(l.count))))
+      // strong ties pull harder — that, plus the backbone cut, is what makes
+      // camps visible instead of one honeycomb blob
+      .strength(l => .25 + .55 * (l.count / maxE)))
+    .force('charge', d3.forceManyBody().strength(opt.charge))
+    .force('collide', d3.forceCollide().radius(d => d.w / 2 + (opt.pad || 8)).strength(.9))
+    .force('x', d3.forceX(W / 2).strength(opt.gx || .05))
+    .force('y', d3.forceY(H / 2).strength(opt.gy || .07));
+  sim.stop();
+  for (let i = 0; i < (opt.ticks || 280); i++) sim.tick();
+
+  if (opt.stretch) {
+    // fill the wide banner: stretch the settled layout to the box, then let
+    // collision alone resolve any overlaps the stretch produced
+    const x0 = d3.min(nodes, d => d.x - d.w / 2), x1 = d3.max(nodes, d => d.x + d.w / 2);
+    const y0 = d3.min(nodes, d => d.y - PH / 2), y1 = d3.max(nodes, d => d.y + PH / 2);
+    const sx = (W - 16) / Math.max(1, x1 - x0), sy = (H - 12) / Math.max(1, y1 - y0);
+    nodes.forEach(d => {
+      d.x = 8 + (d.x - x0) * sx;
+      d.y = 6 + (d.y - y0) * sy;
+      d.vx = d.vy = 0;
+    });
+    sim.force('link', null).force('charge', null).force('x', null).force('y', null);
+    for (let i = 0; i < 50; i++) sim.tick();
+  }
+  if (opt.stretch) for (const d of nodes) {   // the boxed mini never overflows;
+    d.x = Math.max(d.w / 2 + 2, Math.min(W - d.w / 2 - 2, d.x));   // the full view
+    d.y = Math.max(PH / 2 + 2, Math.min(H - PH / 2 - 2, d.y));     // is framed by
+  }                                                                // the zoom-fit
+  sim.stop();
+
+  const root = svg.append('g');
+  const edgeXY = s => s
+    .attr('x1', l => l.source.x).attr('y1', l => l.source.y)
+    .attr('x2', l => l.target.x).attr('y2', l => l.target.y);
+  const link = root.append('g').selectAll('line').data(links).join('line')
+    .attr('class', l => l.minor ? 'minor' : null)
+    .attr('stroke', l => l.top ? '#8ea3c7' : '#55617a')
+    .attr('stroke-width', l => ew(l.count))
+    .attr('stroke-opacity', l => l.top ? .75 : eo(l.count))
+    .attr('stroke-linecap', 'round')
+    .call(edgeXY);
+  const elabXY = s => s
+    .attr('x', l => (l.source.x + l.target.x) / 2)
+    .attr('y', l => (l.source.y + l.target.y) / 2 - 5);
+  const elab = root.append('g').selectAll('text').data(links.filter(l => l.top)).join('text')
+    .attr('text-anchor', 'middle').attr('font-size', 9.5).attr('font-weight', 700)
+    .attr('fill', '#b7c3d9').attr('paint-order', 'stroke')
+    .attr('stroke', 'rgba(11,14,21,.85)').attr('stroke-width', 3)
+    .text(l => fmt(l.count))
+    .call(elabXY);
+  const node = root.append('g').selectAll('g').data(nodes).join('g')
+    .attr('class', d => d.minor ? 'minor' : null)
+    .attr('transform', d => `translate(${d.x},${d.y})`)
+    .style('cursor', 'pointer');
+  const pill = node.append('rect')
+    .attr('x', d => -d.w / 2).attr('y', -PH / 2)
+    .attr('width', d => d.w).attr('height', PH).attr('rx', PH / 2)
+    .attr('fill', '#1c2534')
+    .attr('stroke', d => CONTINENT_COLOR[CONTINENTS[d.code]] || '#5f6d85')
+    .attr('stroke-width', 1.8);
+  node.append('text')
+    .attr('dy', '.33em').attr('text-anchor', 'middle')
+    .attr('font-size', FS).attr('font-weight', 600).attr('fill', 'var(--text)')
+    .text(d => d.label);
+  node
+    .on('mousemove', function (e, d) {
+      d3.select(this).select('rect').attr('stroke-width', 2.8).attr('fill', '#223049');
+      tip.innerHTML = `<b>${flag(d.code)} ${esc(d.name || d.code)}</b><br>` +
+        `${esc(CONTINENTS[d.code] || 'Continent unknown')}<br>` +
+        `${fmt(d.count)} headline${d.count === 1 ? '' : 's'} this window`;
+      tip.style.display = 'block';
+      tip.style.left = Math.min(e.clientX + 14, innerWidth - 240) + 'px';
+      tip.style.top = (e.clientY + 14) + 'px';
+    })
+    .on('mouseleave', function () {
+      d3.select(this).select('rect').attr('stroke-width', 1.8).attr('fill', '#1c2534');
+      tip.style.display = 'none';
+    })
+    .on('click', (e, d) => {
+      if (e.defaultPrevented) return;                // drags don't navigate
+      tip.style.display = 'none';
+      openDrawer(safeCode(d.code));
+    });
+  if (opt.drag) node.call(d3.drag().clickDistance(5)
+    .on('drag', function (e, d) {
+      d.x = e.x; d.y = e.y;
+      d3.select(this).attr('transform', `translate(${d.x},${d.y})`);
+      link.filter(l => l.source === d || l.target === d).call(edgeXY);
+      elab.filter(l => l.source === d || l.target === d).call(elabXY);
+    }));
+  return {root, node, link, nodes};
+}
+
+function openCampsFull() {
+  document.getElementById('campsfull').classList.add('open');
+  document.getElementById('cf-legend').innerHTML = continentLegend();
+  document.getElementById('cf-note').textContent = windowLabel();
+  renderCampsFull();
+}
+const CAMPS_CORE = 52;      // countries visible before zooming in (LOD)
+
+async function renderCampsFull() {
+  const el = document.getElementById('campsvg');
+  const emptyNote = document.getElementById('cf-empty');
+  let data = null;
+  try { [data] = await Promise.all([fetchWorldGraph(), CONTINENTS_READY]); } catch {}
+  if (!document.getElementById('campsfull').classList.contains('open')) return;
+  if (!data || !data.nodes.length) {
+    el.style.display = 'none'; emptyNote.style.display = '';
+    return;
+  }
+  el.style.display = ''; emptyNote.style.display = 'none';
+  const box = el.getBoundingClientRect();
+  const W = Math.max(480, Math.round(box.width)), H = Math.max(380, Math.round(box.height));
+  const nodes = data.nodes.map(n => ({...n}));
+  const links = backboneEdges(nodes, data.edges, 2, 240)
+    .map(e => ({source: e.a, target: e.b, count: e.count}));
+  const svg = d3.select(el).attr('viewBox', `0 0 ${W} ${H}`);
+  const g = drawCamps(svg, nodes, links, W, H,
+    {pill: 26, font: 11.5, charge: -420, dK: 340, dMin: 56, dMax: 250,
+     ticks: 320, pad: 9, core: CAMPS_CORE, topLabels: 5, drag: true,
+     gx: Math.min(.2, 62 / W), gy: Math.min(.2, 62 / H)});
+  document.getElementById('cf-note').textContent =
+    `${windowLabel()} · showing the ${Math.min(CAMPS_CORE, nodes.length)} most-connected` +
+    ` of ${nodes.length} countries — zoom in to reveal the rest`;
+  const zoom = d3.zoom().scaleExtent([.3, 6])
+    .on('zoom', e => {
+      g.root.attr('transform', e.transform);
+      g.root.classed('reveal', e.transform.k >= 1.35);   // dive in → the rest appear
+    });
+  svg.call(zoom).on('dblclick.zoom', null);
+  // fit the visible (core) graph immediately — the layout is already settled,
+  // so there is no churn and no cold-open race. Frame the DENSE part (10th–90th
+  // percentile box) rather than absolute bounds, so one far-flung outlier
+  // can't shrink the whole picture; pan/zoom reaches the fringe.
+  const vis = g.nodes.filter(n => !n.minor);
+  const q = (arr, p) => arr.sort((a, b) => a - b)[Math.floor(p * (arr.length - 1))];
+  const xs = vis.map(n => n.x), ys = vis.map(n => n.y);
+  let x0 = q([...xs], .08) - 90, x1 = q([...xs], .92) + 90;
+  let y0 = q([...ys], .08) - 60, y1 = q([...ys], .92) + 60;
+  // …but the story ties (the labeled ones, e.g. Russia–Ukraine) must never
+  // open off-screen: widen the frame to cover their endpoints
+  g.link.filter(l => l.top).each(function (l) {
+    for (const n of [l.source, l.target]) {
+      x0 = Math.min(x0, n.x - n.w / 2 - 30); x1 = Math.max(x1, n.x + n.w / 2 + 30);
+      y0 = Math.min(y0, n.y - 34); y1 = Math.max(y1, n.y + 34);
+    }
+  });
+  const k = Math.min(1.5, .96 / Math.max((x1 - x0) / W, (y1 - y0) / H));
+  svg.call(zoom.transform, d3.zoomIdentity.translate(W / 2, H / 2).scale(k)
+    .translate(-(x0 + x1) / 2, -(y0 + y1) / 2));
+}
+function closeCampsFull() {
+  document.getElementById('campsfull').classList.remove('open');
+  document.getElementById('gtip').style.display = 'none';
+}
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (!document.getElementById('campsfull').classList.contains('open')) return;
+  // the drawer stacks above the graph — Esc peels the top layer first
+  if (document.getElementById('drawer').classList.contains('open')) closeDrawer();
+  else closeCampsFull();
+});
+
+async function openGlanceEvent(id) {
+  switchView('map');
+  if (MAP.initPromise) await MAP.initPromise;
+  selectEvent(id);
+}
+
+function drawerHl(h) {
+  const ents = h.entities || [];   // event-detail rows carry no entities/frame
+  return `
+    <div class="hl" style="border-left-color:${TONE_COLOR[h.tone] || 'var(--neu)'}">
       <div class="en">${esc(h.english || h.original)}</div>
       ${h.english && h.original !== h.english ? `<div class="orig">${esc(h.original)}</div>` : ''}
       <div class="tags">
-        <span class="dot" style="background:${TONE_COLOR[h.tone] || 'var(--neu)'}" title="${esc(h.tone)}"></span>
+        <span class="chip" title="tone">${esc(h.tone || 'neutral')}</span>
         <span class="chip">${esc(h.category || '?')}</span>
         ${h.frame ? `<span class="chip">${esc(h.frame)}</span>` : ''}
-        ${h.scope ? `<span class="chip">${esc(h.scope)}</span>` : ''}
         ${outletTag(h, true)}
       </div>
-      ${h.entities.length ? `<div class="ent">${h.entities.map(e =>
+      ${ents.length ? `<div class="ent">${ents.map(e =>
         `<b>${esc(e.name)}</b>: ${esc(e.identity)}`).join(' · ')}</div>` : ''}
-    </div>`).join('');
+    </div>`;
+}
+
+let DRAWER_SEQ = 0;   // rapid re-opens: only the latest fetch may paint
+// ctx.event (the cached /api/event payload) prepends an event-scoped section —
+// rendered synchronously, above the fetched all-headlines list.
+async function openDrawer(code, ctx) {
+  const c = DATA.find(x => x.code === code);
+  if (!c) return;   // unknown/invalid code: nothing to show
+  const seq = ++DRAWER_SEQ;
+  const ev = ctx && ctx.event;
+  const evc = ev && (ev.countries || []).find(x => x.code === code);
+  const evSection = evc ? `
+    <div class="panel-title dsec">On this story</div>
+    <div class="devtitle">${esc(ev.title)}</div>
+    ${evc.headlines.map(drawerHl).join('')}
+    <div class="panel-title dsec divider">All recent headlines</div>` : '';
+  document.getElementById('dtitle').innerHTML =
+    `<a class="ctry-link" href="/country/${safeCode(code)}" title="Open the full country page">
+       ${flag(code)} ${esc(c.country)} <span class="ext">↗</span></a>`;
+  document.getElementById('dpulse').textContent = c.pulse || '';
+  document.getElementById('dlist').innerHTML = evSection + skeletonRows(7);
+  document.getElementById('dlist').scrollTop = 0;
+  document.getElementById('drawer').classList.add('open');
+  document.getElementById('overlay').classList.add('open');
+  const d = await fetch(`/api/country/${code}?_=1` + windowQS()).then(r => r.json());
+  if (seq !== DRAWER_SEQ) return;              // superseded by a newer open
+  document.getElementById('dlist').innerHTML = evSection +
+    (d.headlines.map(drawerHl).join('') || '<div class="empty">No headlines in this window.</div>');
+}
+
+function skeletonRows(n) {
+  let out = '';
+  for (let i = 0; i < n; i++) out += `
+    <div class="hl" style="border-left-color:transparent">
+      <div class="skeleton" style="height:14px;width:${64 + ((i * 13) % 30)}%"></div>
+      <div class="skeleton" style="height:10px;width:${30 + ((i * 7) % 22)}%;margin-top:9px"></div>
+    </div>`;
+  return out;
 }
 function closeDrawer() {
   document.getElementById('drawer').classList.remove('open');
@@ -640,6 +1376,12 @@ function openAccount() {
         : 'Only English is available right now — we\'ll show ' + esc(LANGUAGES[lang])
           + ' as soon as translations are ready.'}</div>
     </div>
+    ${AUTH.is_admin ? `
+    <div class="acctsec">
+      <h3>Management</h3>
+      <p class="sub">Admin only — accounts, favorites and backend health.</p>
+      <a class="authlink" href="/admin" style="text-decoration:none">Open the management page →</a>
+    </div>` : ''}
 
     <div class="qnav acctsec" style="margin-top:14px">
       <button onclick="closeAuth()">Close</button>
@@ -736,7 +1478,10 @@ function renderBanner(access) {
     const cta = access.logged_in ? 'Subscribe to' : 'Sign in and subscribe to';
     bar.innerHTML = `<span>🔒 Showing the last ${access.free_window_days} days. `
       + `${cta} unlock the full archive.</span>`
-      + (access.logged_in ? '' : `<button class="authlink" onclick="openAuth()">Sign in</button>`);
+      + (access.logged_in
+         ? (access.upgrade_url
+            ? `<a class="authlink authlink-cta" href="${esc(access.upgrade_url)}">Subscribe</a>` : '')
+         : `<button class="authlink" onclick="openAuth()">Sign in</button>`);
     bar.classList.add('open');
   } else {
     bar.classList.remove('open');
@@ -819,6 +1564,7 @@ function renderStep() {
   document.getElementById('qcard').innerHTML = `
     <h2>${s.q}</h2>
     <div id="qprogress">question ${qStep + 1} of ${QUIZ.length} · ${s.hint}</div>
+    <div class="qbar"><i style="width:${((qStep + 1) / QUIZ.length) * 100}%"></i></div>
     <div class="qopts">${s.options.map(([label, v], i) =>
       `<div class="qopt ${qSel.has(v) ? 'sel' : ''}" onclick="toggleOpt('${esc(v)}', ${s.max})">${label}</div>`
     ).join('')}</div>
@@ -851,10 +1597,16 @@ async function nextStep() {
 }
 /* ---------- World events map ---------- */
 let MAP = {features: null, numToA2: {}, paths: null, events: [], selected: null,
-           values: {}, ready: false};
+           values: {}, ready: false,
+           // connections mode: projected centroid per code, the mention graph
+           // (same /api/graph/world payload the camps view caches), the svg
+           // layer the arcs live in, and the isolated country (null = all)
+           centroids: {}, graph: null, arcG: null, arcFocus: null};
 
 function switchView(v) {
   document.getElementById('grid').style.display = v === 'countries' ? 'grid' : 'none';
+  document.getElementById('glance').style.display =
+    v === 'countries' && GLANCE_HAS ? '' : 'none';
   document.getElementById('search').style.display =
     document.getElementById('sort').style.display = v === 'countries' ? '' : 'none';
   document.getElementById('mapview').classList.toggle('open', v === 'map');
@@ -884,7 +1636,7 @@ function saveTrendScopes() {
     }).catch(() => {});  // best-effort; localStorage already holds the value
   }
 }
-const BADGES = {new: '🆕', up: '▲', down: '▼', same: ''};
+const BADGES = {new: 'new', up: '▲', down: '▼', same: ''};
 
 function setTrendUnit(u, el) {
   TREND_UNIT = u;
@@ -956,10 +1708,11 @@ function trendGroup(code, d) {
       <h2>${trendLabel(p.period)} <span class="n">${p.headlines} headlines</span></h2>
       <div class="cats">${p.categories.map(([c, n]) => `${esc(c)} ${n}`).join(' · ') || '—'}</div>
       ${p.events.map(e => `
-        <div class="tev" onclick="gotoEvent(${e.id})" title="open on the map">
+        <div class="tev" onclick="gotoEvent(${e.id})"
+             title="${e.n} headlines${code ? '' : ' across ' + e.countries + ' countries'} · open on the map">
           <span class="badge ${e.change}">${BADGES[e.change]}</span>
           <span>${esc(e.title)}</span>
-          <span class="cnt">${e.n}${code ? '' : ' · ' + e.countries + '🌐'}</span>
+          <span class="cnt">${e.n}${code ? '' : ' · ' + e.countries + ' ctry'}</span>
         </div>`).join('') || '<div class="tnote">no shared events</div>'}
     </div>`).join('');
   return `<section class="tgroup">${head}<div class="trow">${row}</div></section>`;
@@ -993,6 +1746,7 @@ async function reloadMapData() {
   MAP.selected = MAP.events.find(e => e.id === MAP.selected) ? MAP.selected
                  : (MAP.events[0] ? MAP.events[0].id : null);
   renderEventList();
+  if (document.getElementById('mapmode').value === 'connections') ensureGraph();
   if (MAP.selected && document.getElementById('mapmode').value === 'event') {
     selectEvent(MAP.selected);
   } else paintMap();
@@ -1030,8 +1784,32 @@ async function initMap() {
     .on('mouseleave', () => tip.style.display = 'none')
     .on('click', (e, d) => {
       const a2 = MAP.numToA2[d.id];
-      if (a2 && DATA.find(c => c.code === a2)) openDrawer(a2);
+      // Connections mode: clicking a country isolates its ties (toggle),
+      // it does NOT open the drawer — the arcs are the subject here.
+      if (document.getElementById('mapmode').value === 'connections') {
+        if (!a2) return;
+        MAP.arcFocus = MAP.arcFocus === a2 ? null : a2;
+        paintMap();
+        return;
+      }
+      if (!a2 || !DATA.find(c => c.code === a2)) return;
+      // Event mode + a country covering the selected story: open the drawer
+      // scoped to that story (cached detail renders instantly). Value-lens
+      // modes and non-covering countries keep the plain drawer.
+      const evScoped = document.getElementById('mapmode').value === 'event' &&
+        EVENT_DETAIL && EVENT_DETAIL.id === MAP.selected &&
+        (EVENT_DETAIL.countries || []).some(c => c.code === a2);
+      if (evScoped) openDrawer(a2, {event: EVENT_DETAIL});
+      else openDrawer(a2);
     });
+  // Arc layer sits above the country shapes; projected centroids anchor the
+  // arc endpoints (countries missing from the 110m topology simply have no
+  // anchor and their pairs are skipped when drawing).
+  MAP.arcG = svg.append('g').attr('class', 'arcs');
+  for (const f of MAP.features) {
+    const a2 = MAP.numToA2[f.id];
+    if (a2) MAP.centroids[a2] = path.centroid(f);
+  }
   renderEventList();
   if (MAP.events.length) selectEvent(MAP.events[0].id);
 }
@@ -1046,26 +1824,167 @@ function tipHtml(a2, name) {
     const t = cov.tone > 0.25 ? 'positive 🙂' : cov.tone < -0.25 ? 'negative 🙁' : 'neutral 😐';
     return `<b>${flag(a2)} ${esc(name)}</b><br>${cov.count} headline(s) on this event<br>coverage tone: ${t} (${cov.tone})`;
   }
+  if (mode === 'connections') {
+    if (!a2 || !MAP.graph) return null;
+    const ties = MAP.graph.edges.filter(e => e.a === a2 || e.b === a2);
+    if (!ties.length) return null;
+    const total = ties.reduce((s, e) => s + e.count, 0);
+    return `<b>${flag(a2)} ${esc(name)}</b><br>${ties.length} ties · ${fmt(total)} mention headlines`
+      + `<br><i>${MAP.arcFocus === a2 ? 'click to show all countries again' : 'click to isolate its ties'}</i>`;
+  }
   const v = a2 && MAP.values[a2];
   if (!v) return null;
   return `<b>${flag(a2)} ${esc(name)}</b><br>${mode.replace('_', ' ')}: <b>${v.values[mode]}/10</b><br><i>${esc(v.worldview || '')}</i>`;
 }
 
-function renderEventList() {
-  document.getElementById('eventlist').innerHTML = MAP.events.map((e, i) => `
-    <div class="ev ${e.id === MAP.selected ? 'sel' : ''}" onclick="selectEvent(${e.id})">
-      <div class="t">${i + 1}. ${esc(e.title)}</div>
-      <div class="d">${esc(e.description || '')}</div>
-      <div class="m">${e.headlines} headlines · ${e.countries} countries ·
-        ${Object.keys(e.coverage).slice(0, 12).map(flag).join(' ')}</div>
-    </div>`).join('');
+/* ---------- connections mode: mention arcs between country centroids ------
+   Same graph the camps view fetches (cached per window). Edges arrive
+   strongest-first; world view draws the top slice, isolating a country draws
+   its own ties only. Tone color reuses the validated pos/neu/neg encoding
+   (dominant tone of the pair's headlines; words in the tooltip carry it too,
+   color never works alone). */
+const ARC_WORLD_MAX = 60, ARC_FOCUS_MAX = 80;
+
+function ensureGraph() {
+  fetchWorldGraph().catch(() => ({nodes: [], edges: []})).then(d => {
+    MAP.graph = d;
+    if (MAP.ready && document.getElementById('mapmode').value === 'connections') paintMap();
+  });
 }
 
-const toneColor = d3.scaleLinear().domain([-1, 0, 1]).range(['#e05555', '#7a8699', '#3fb96a']);
-const valueColor = d3.scaleLinear().domain([0, 5, 10]).range(['#27313f', '#3a6ea5', '#4dd9ff']);
+function clearArcFocus() {
+  MAP.arcFocus = null;
+  paintMap();
+}
+
+function connectionEdges() {
+  if (!MAP.graph) return [];
+  const drawable = MAP.graph.edges.filter(e => MAP.centroids[e.a] && MAP.centroids[e.b]);
+  if (MAP.arcFocus) {
+    return drawable.filter(e => e.a === MAP.arcFocus || e.b === MAP.arcFocus)
+                   .slice(0, ARC_FOCUS_MAX);
+  }
+  return drawable.slice(0, ARC_WORLD_MAX);
+}
+
+function arcPath(e) {
+  const [x1, y1] = MAP.centroids[e.a], [x2, y2] = MAP.centroids[e.b];
+  const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
+  const bow = Math.min(38, len * 0.18);      // gentle perpendicular bulge
+  const cx = (x1 + x2) / 2 - dy / len * bow;
+  const cy = (y1 + y2) / 2 + dx / len * bow;
+  return `M${x1},${y1} Q${cx},${cy} ${x2},${y2}`;
+}
+
+function arcToneKey(e) {
+  const neu = e.count - e.pos - e.neg;
+  if (e.pos > e.neg && e.pos > neu) return 'positive';
+  if (e.neg > e.pos && e.neg > neu) return 'negative';
+  return 'neutral';
+}
+
+function arcTip(e) {
+  const nm = c => {
+    const n = (MAP.graph.nodes || []).find(x => x.code === c);
+    const d = DATA.find(x => x.code === c);
+    return esc((n && n.name) || (d && d.country) || c);
+  };
+  const words = {positive: 'mostly positive', negative: 'mostly negative',
+                 neutral: 'mostly neutral / mixed'};
+  const ba = e.count - e.ab;
+  return `<b>${flag(e.a)} ${nm(e.a)} ↔ ${flag(e.b)} ${nm(e.b)}</b>`
+    + `<br>${fmt(e.count)} headlines mention the other — ${words[arcToneKey(e)]}`
+    + ` (${e.pos} positive · ${e.count - e.pos - e.neg} neutral · ${e.neg} negative)`
+    + `<br>${flag(e.a)}→${flag(e.b)} ${fmt(e.ab)} · ${flag(e.b)}→${flag(e.a)} ${fmt(ba)}`;
+}
+
+function drawArcs() {
+  const es = connectionEdges();
+  const w = d3.scaleSqrt()
+    .domain([d3.min(es, e => e.count) || 1, d3.max(es, e => e.count) || 1])
+    .range([1.1, 4.5]);
+  const tip = document.getElementById('maptip');
+  const pairs = MAP.arcG.selectAll('g.arcpair').data(es, e => e.a + '|' + e.b);
+  pairs.exit().remove();
+  const entered = pairs.enter().append('g').attr('class', 'arcpair');
+  entered.append('path').attr('class', 'arc');
+  entered.append('path').attr('class', 'archit');
+  const all = entered.merge(pairs);
+  all.select('path.arc')
+    .attr('d', arcPath)
+    .attr('stroke', e => TONE_COLOR[arcToneKey(e)])
+    .attr('stroke-width', e => w(e.count))
+    .attr('stroke-opacity', .6);
+  all.select('path.archit')
+    .attr('d', arcPath)
+    .on('mousemove', (ev, e) => {
+      d3.select(ev.currentTarget.parentNode).select('path.arc').attr('stroke-opacity', 1);
+      tip.innerHTML = arcTip(e);
+      tip.style.display = 'block';
+      tip.style.left = Math.min(ev.clientX + 14, innerWidth - 320) + 'px';
+      tip.style.top = (ev.clientY + 14) + 'px';
+    })
+    .on('mouseleave', ev => {
+      d3.select(ev.currentTarget.parentNode).select('path.arc').attr('stroke-opacity', .6);
+      tip.style.display = 'none';
+    });
+}
+
+function renderEventList() {
+  document.getElementById('eventlist').innerHTML = MAP.events.map((e, i) => {
+    const codes = Object.keys(e.coverage);
+    return `
+    <div class="ev ${e.id === MAP.selected ? 'sel' : ''}" onclick="selectEvent(${e.id})">
+      <div class="t"><span class="rank">${i + 1}</span><span>${esc(e.title)}</span></div>
+      <div class="d">${esc(e.description || '')}</div>
+      <div class="m"><span>${fmt(e.headlines)} headlines · ${e.countries} countries</span>
+        <span class="flags">${codes.slice(0, 9).map(flag).join('')}</span>
+        ${codes.length > 9 ? `<span>+${codes.length - 9}</span>` : ''}</div>
+    </div>`;
+  }).join('');
+}
+
+/* tone: validated diverging poles + gray midpoint; values: one-hue blue ramp
+   (dataviz-validated on the panel surface — see theme.css tokens) */
+const toneColor = d3.scaleLinear().domain([-1, 0, 1]).range(['#e0596b', '#6e7a92', '#26ac80']);
+const valueColor = d3.scaleLinear().domain([0, 5, 10]).range(['#2b537f', '#4b8dd4', '#7fc0ff']);
 
 function paintMap() {
   const mode = document.getElementById('mapmode').value;
+  if (MAP.arcG && mode !== 'connections') MAP.arcG.selectAll('*').remove();
+  if (mode === 'connections') {
+    const es = connectionEdges();
+    const anyTie = new Set();
+    (MAP.graph ? MAP.graph.edges : []).forEach(e => { anyTie.add(e.a); anyTie.add(e.b); });
+    const partners = new Set();
+    if (MAP.arcFocus) es.forEach(e => partners.add(e.a === MAP.arcFocus ? e.b : e.a));
+    MAP.paths
+      .attr('class', d => 'country' + (anyTie.has(MAP.numToA2[d.id]) ? ' lit' : ''))
+      .style('fill', d => {
+        // background lift only (which countries take part) — tone lives on the arcs
+        const a2 = MAP.numToA2[d.id];
+        if (MAP.arcFocus) return a2 === MAP.arcFocus ? '#3a5aa8'
+          : partners.has(a2) ? '#2a3854' : null;
+        return anyTie.has(a2) ? '#263352' : null;
+      });
+    drawArcs();
+    const swl = c => `<span class="sw" style="background:${c};height:3px;border-radius:2px"></span>`;
+    const fn = MAP.arcFocus && MAP.graph &&
+      ((MAP.graph.nodes || []).find(x => x.code === MAP.arcFocus) ||
+       DATA.find(x => x.code === MAP.arcFocus));
+    document.getElementById('maplegend').innerHTML = !MAP.graph
+      ? '<span class="lg">loading ties…</span>'
+      : `<span class="lg">${swl('var(--pos)')}mostly positive</span>
+         <span class="lg">${swl('var(--neu)')}neutral / mixed</span>
+         <span class="lg">${swl('var(--neg)')}mostly negative</span>
+         <span class="lg">width = mention volume</span>
+         ${MAP.arcFocus
+           ? `<span class="lg">isolating <b style="margin:0 2px">${flag(MAP.arcFocus)}
+              ${esc((fn && (fn.name || fn.country)) || MAP.arcFocus)}</b>
+              <button class="linkbtn" onclick="clearArcFocus()">show all</button></span>`
+           : `<span class="lg">strongest ${es.length} ties · click a country to isolate</span>`}`;
+    return;
+  }
   if (mode === 'event') {
     const ev = MAP.events.find(e => e.id === MAP.selected);
     MAP.paths
@@ -1075,10 +1994,10 @@ function paintMap() {
         return cov ? toneColor(cov.tone) : null;
       });
     document.getElementById('maplegend').innerHTML = `
-      <span class="lg"><span class="sw" style="background:#3fb96a"></span>covers it positively</span>
-      <span class="lg"><span class="sw" style="background:#7a8699"></span>neutral</span>
-      <span class="lg"><span class="sw" style="background:#e05555"></span>covers it negatively</span>
-      <span class="lg"><span class="sw" style="background:#232c3a"></span>not covering</span>`;
+      <span class="lg"><span class="sw" style="background:#26ac80"></span>covers it positively</span>
+      <span class="lg"><span class="sw" style="background:#6e7a92"></span>neutral</span>
+      <span class="lg"><span class="sw" style="background:#e0596b"></span>covers it negatively</span>
+      <span class="lg"><span class="sw" style="background:#1c2536;box-shadow:inset 0 0 0 1px var(--line2)"></span>not covering</span>`;
   } else {
     MAP.paths
       .attr('class', d => 'country' + (MAP.values[MAP.numToA2[d.id]] ? ' lit' : ''))
@@ -1087,35 +2006,45 @@ function paintMap() {
         return v ? valueColor(v.values[mode]) : null;
       });
     document.getElementById('maplegend').innerHTML = `
-      <span class="lg"><span class="sw" style="background:#27313f"></span>0</span>
-      <span class="lg"><span class="sw" style="background:#3a6ea5"></span>5</span>
-      <span class="lg"><span class="sw" style="background:#4dd9ff"></span>10</span>
+      <span class="lg"><span class="sw" style="background:#2b537f"></span>0</span>
+      <span class="lg"><span class="sw" style="background:#4b8dd4"></span>5</span>
+      <span class="lg"><span class="sw" style="background:#7fc0ff"></span>10</span>
       <span class="lg">${document.getElementById('mapmode').selectedOptions[0].text.replace('Map: ', '')} of each country's media</span>`;
   }
 }
 
 function mapModeChanged() {
-  paintMap();
   const mode = document.getElementById('mapmode').value;
+  // (Re)validate the graph against the current window — cached, so cheap when
+  // nothing changed; repaints on arrival while the stale paint holds.
+  if (mode === 'connections') ensureGraph();
+  paintMap();
   document.getElementById('evdetail').style.display = mode === 'event' ? '' : 'none';
 }
+
+let EVENT_DETAIL = null;   // latest /api/event payload; feeds the event-scoped drawer
 
 async function selectEvent(id) {
   MAP.selected = id;
   document.getElementById('mapmode').value = 'event';
   renderEventList();
   paintMap();
-  document.getElementById('evdetail').style.display = '';
+  const detail = document.getElementById('evdetail');
+  detail.style.display = '';
+  detail.classList.add('stale');               // hold previous render, no flash
   const d = await fetch(`/api/event/${id}?_=1` + windowQS()).then(r => r.json());
-  document.getElementById('evdetail').innerHTML =
-    `<h3 style="font-size:15px">${esc(d.title)}</h3>
+  if (MAP.selected !== id) return;             // superseded by a newer selection
+  EVENT_DETAIL = d;
+  detail.classList.remove('stale');
+  detail.innerHTML =
+    `<div class="evtitle">${esc(d.title)}</div>
      <div class="meta">${esc(d.description || '')}</div>` +
     d.countries.map(c => `
-      <h3>${flag(c.code)} ${esc(c.country)}</h3>
+      <h3>${flag(c.code)} ${esc(c.country)}
+        <span class="cnt">${c.headlines.length} headline${c.headlines.length === 1 ? '' : 's'}</span></h3>
       ${c.headlines.map(h => `
-        <div class="hl">
-          <div class="en"><span class="dot" style="background:${TONE_COLOR[h.tone] || 'var(--neu)'}"></span>
-            ${esc(h.english || h.original)}</div>
+        <div class="hl" style="border-left-color:${TONE_COLOR[h.tone] || 'var(--neu)'}">
+          <div class="en">${esc(h.english || h.original)}</div>
           <div class="orig">${outletTag(h, false)}${h.original !== h.english ? ' · ' + esc(h.original) : ''}</div>
         </div>`).join('')}`).join('');
 }
@@ -1126,21 +2055,36 @@ function renderResult(data) {
     <div id="winner">
       <div class="bigflag">${flag(w.code)}</div>
       <h2>Your soul country is ${esc(w.country)}! 💞</h2>
-      <div class="match">${w.match}% media-soulmate match</div>
+      <div class="match"><b>${w.match}%</b> media-soulmate match</div>
       ${w.worldview ? `<p style="font-size:13.5px;color:var(--dim);font-style:italic">${esc(w.worldview)}</p>` : ''}
       <p style="font-size:13.5px">${esc(w.pulse) || ''}</p>
       <div class="chips" style="justify-content:center">${(w.themes || []).map(t =>
         `<span class="chip theme">${esc(t)}</span>`).join('')}</div>
       <ul class="why">${w.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
       <div class="runners">${rest.map(r =>
-        `<span class="runner" onclick="quitQuiz();openDrawer('${r.code}')">
+        `<span class="runner" onclick="quitQuiz();openDrawer('${safeCode(r.code)}')">
            ${flag(r.code)} ${esc(r.country)} ${r.match}%</span>`).join('')}</div>
       <div class="qnav" style="justify-content:center;margin-top:20px">
         <button onclick="startQuiz()">try again</button>
-        <button class="primary" onclick="quitQuiz();openDrawer('${w.code}')">
+        <button class="primary" onclick="quitQuiz();openDrawer('${safeCode(w.code)}')">
           read its headlines</button>
       </div>
     </div>`;
+}
+
+/* ---------- first-visit welcome + /about deep links ---------- */
+(function initWelcome() {
+  let seen = false;
+  try { seen = localStorage.getItem('pp_welcome_seen') === '1'; } catch {}
+  if (!seen) document.getElementById('welcome').classList.add('open');
+})();
+function dismissWelcome() {
+  try { localStorage.setItem('pp_welcome_seen', '1'); } catch {}
+  document.getElementById('welcome').classList.remove('open');
+}
+if (location.hash === '#quiz') {           // about page links straight into the quiz
+  history.replaceState({}, '', location.pathname);
+  startQuiz();
 }
 </script>
 </body>
