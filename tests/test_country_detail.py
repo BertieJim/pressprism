@@ -269,11 +269,14 @@ def test_country_page_route(monkeypatch, tmp_path):
     monkeypatch.setenv("NO_SCHEDULER", "1")
     monkeypatch.setattr(db, "DB_FILE", tmp_path / "headlines.db")
     db._local.conn = None
+    c = db.connect()
+    _add(c, "JP")
     from headlines import server
     client = TestClient(server.app)
     ok = client.get("/country/JP")
     assert ok.status_code == 200 and "text/html" in ok.headers["content-type"]
     assert client.get("/country/XXX").status_code == 404   # not 2 letters
+    assert client.get("/country/QQ").status_code == 404    # 2 letters, no data
     db._local.conn = None
 
 

@@ -95,6 +95,14 @@ A stable, plain-language taxonomy of what users get — usable verbatim on a pri
 
 ### Proposals, ranked by impact-for-effort
 
+> **Status 2026-07-15**: P0b, P1, P2, P3, P5, P6 (static og-card), P7 and P8
+> are implemented (`headlines/seo.py` + route wiring, covered by
+> `tests/test_seo.py`) and **DEPLOYED to prod** — verified live: sitemap.xml,
+> rich country titles, robots allows, og-card, 404 on unknown codes, and
+> `/api/stripe/webhook` now answers 400 (was 404) so §1's Stripe dashboard
+> steps are unblocked. Still open: P0a (Cloudflare AI-crawler unblock) and
+> P4 (Crawler Hints) — owner dashboard toggles.
+
 | Prio | Proposal | Effort |
 |---|---|---|
 | **P0a** | **Cloudflare dashboard: allow AI crawlers.** Check AI Crawl Control / Bot settings; unblock GPTBot, OAI-SearchBot, ClaudeBot, Claude-SearchBot, PerplexityBot; confirm no CF-managed robots.txt injection and no SBFM challenges on verified bots. | minutes |

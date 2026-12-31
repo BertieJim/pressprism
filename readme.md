@@ -6,7 +6,7 @@ Countries' mainstream media often tell very different stories about each other, 
 
 1. **Sources** — `data/sources.json` is a curated list of 180+ mainstream outlets (government-led or independent) covering ~160 countries, each with homepage URL and language.
 2. **Scrape** — [Scrapling](https://github.com/D4Vinci/Scrapling) fetches each homepage and heuristics extract candidate headlines. Sites that block bots (403/Cloudflare) are automatically retried with a stealth headless browser (run `uv run scrapling install` once to set it up).
-3. **Analyze** — a cheap LLM (DeepSeek, with Kimi as fallback) processes each outlet's new candidates in one batched call:
+3. **Analyze** — a free FactLab-hosted DeepSeek model, with MiniMax as fallback, processes each outlet's new candidates in one batched call:
    - filters out navigation/ads, keeping genuine headlines
    - classifies into IPTC Media Topics categories (the standard news classification)
    - recognizes people/organizations/places and explains their identity ("RN" → "Rassemblement National, far-right French political party")
@@ -25,7 +25,16 @@ Countries' mainstream media often tell very different stories about each other, 
 
 ## Setup
 
-API keys are read from `keeees.ke` (one `KEY=value` per line) or environment variables: `DEEPSEEK_API_KEY` and/or `KIMI_API_KEY`.
+API keys are read from `keeees.ke` (one `KEY=value` per line) or environment
+variables. `FACTLAB_API_KEY` selects the free OpenAI-compatible FactLab endpoint
+(`https://gpt.fact-lab.work/v1`, model `deepseek-v4-flash`); MiniMax remains the
+fallback. The original `api.deepseek.com` provider is intentionally not present
+and cannot be selected even if an old key remains in the environment. Override the
+new defaults with `FACTLAB_BASE_URL` and `FACTLAB_MODEL`. If that model is no
+longer in the free account pool, the adapter reads `/v1/models`, caches the
+first advertised replacement, and retries automatically. MiniMax uses
+`MINIMAX_API_KEY` and defaults to
+`https://studyhuyu.com/llm/v1` / `minimax-m3`.
 
 ```sh
 uv sync
@@ -53,7 +62,7 @@ uv run python -m headlines seed output/headlines_<stamp>.json
 uv run python -m headlines events
 ```
 
-Environment knobs: `SCRAPE_INTERVAL_MIN` (default 20), `PORT` (default 8400), `NO_SCHEDULER=1` (serve without background scraping). LLM resilience: `LLM_MAX_RETRIES` (default 5 — rounds, each trying every provider once), `LLM_BACKOFF_BASE` (default 2s), `LLM_BACKOFF_MAX` (default 60s) — transient failures (rate-limit/429 "engine overloaded", 5xx, timeouts) are retried with exponential backoff + jitter; auth/bad-request errors fail fast.
+Environment knobs: `SCRAPE_INTERVAL_MIN` (default 20), `PORT` (default 8400), `NO_SCHEDULER=1` (serve without background scraping). LLM resilience: `LLM_MAX_RETRIES` (default 5 — rounds, each trying every provider once), `LLM_BACKOFF_BASE` (default 2s), `LLM_BACKOFF_MAX` (default 60s) — transient failures (rate-limit/429 "engine overloaded", 5xx, timeouts) are retried with exponential backoff + jitter; auth/bad-request errors fail fast. A failed FactLab call opens a process-wide circuit for `FACTLAB_FAILURE_COOLDOWN` seconds (default 600), so subsequent batches go straight to MiniMax before FactLab is probed again.
 
 ## Accounts & paywall
 

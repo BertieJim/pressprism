@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Welcome · Press Prism</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0e15">
+<link rel="icon" type="image/svg+xml" href="/static/logo.svg">
+<link rel="preload" href="/static/fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/spectral-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/theme.css?v=5">
+<style>
+  header { padding: 14px 30px; display: flex; align-items: center; gap: 14px; }
+  header .brand .logo { width: 27px; height: 27px; }
+  header .wordmark { font-size: 16.5px; }
+  header nav { margin-left: auto; }
+  header nav a { color: var(--dim); font-size: 13px; text-decoration: none; }
+  header nav a:hover { color: var(--accent-2); }
+
+  main { max-width: 640px; margin: 0 auto; padding: 72px 30px 90px; text-align: center; }
+  h1 { font: 700 40px/1.18 var(--serif); margin: 0 0 14px; letter-spacing: .002em; }
+  h1 em { font-style: italic;
+    background: linear-gradient(95deg, #e8925a, #26ac80 52%, #4da3ff);
+    -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lede { font: 400 16px/1.7 var(--serif); color: var(--dim); margin: 0 auto 30px; max-width: 46ch; }
+
+  #status { display: inline-flex; align-items: center; gap: 9px; padding: 9px 16px;
+    border: 1px solid var(--line); border-radius: 999px; font-size: 13.5px;
+    color: var(--dim); margin-bottom: 34px; }
+  #status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber, #d99e3d);
+    animation: pulse 1.4s infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  #status.ok { border-color: rgba(38, 172, 128, .45); color: var(--text); }
+  #status.ok .dot { background: var(--pos); animation: none; }
+
+  .ctas { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .ctas a { display: inline-block; padding: 11px 22px; border-radius: var(--r-m);
+    font: 600 14px/1 var(--sans); text-decoration: none;
+    transition: border-color .15s var(--ease), background .15s var(--ease); }
+  .ctas .primary { background: var(--accent); color: #0b0e15; }
+  .ctas .primary:hover { background: var(--accent-2); }
+  .ctas .quiet { color: var(--text); border: 1px solid var(--line2); }
+  .ctas .quiet:hover { border-color: var(--accent-line, var(--accent)); }
+
+  .what { margin: 46px auto 0; max-width: 46ch; text-align: left; border-top: 1px solid var(--line);
+          padding-top: 24px; }
+  .what h2 { font: 600 11px/1 var(--sans); color: var(--faint); text-transform: uppercase;
+             letter-spacing: .12em; margin: 0 0 12px; }
+  .what li { color: var(--dim); font-size: 14px; margin: 7px 0; }
+  .what b { color: var(--text); font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="/" title="Back to the world front page">
+    <img class="logo" src="/static/logo.svg" alt="Press Prism logo">
+    <span class="wordmark">Press Prism</span>
+  </a>
+  <nav><a href="/about">About</a></nav>
+</header>
+<hr class="spectrum-rule">
+
+<main>
+  <h1>Welcome to <em>the memory</em>.</h1>
+  <p class="lede">Thank you for becoming a member. The archive is yours now —
+     and it grows by thousands of analyzed headlines every day.</p>
+
+  <div id="status"><span class="dot"></span><span id="stext">Activating your membership…</span></div>
+
+  <div class="ctas">
+    <a class="primary" href="/">Explore the archive</a>
+    <a class="quiet" href="/about">How it all works</a>
+  </div>
+
+  <div class="what">
+    <h2>What just unlocked</h2>
+    <ul>
+      <li><b>The time machine</b> — any past day's map, events and headlines, back to June 2026.</li>
+      <li><b>Trends</b> — week-by-week and month-by-month obsessions of any country, full range.</li>
+      <li><b>Relationship history</b> — who mentions whom, and in what tone, over any window.</li>
+    </ul>
+  </div>
+</main>
+
+<script>
+// Fulfillment arrives via Stripe's webhook, usually within seconds of checkout.
+// Poll until the account flips to paid so the page never claims more than the
+// server does; fall back to honest guidance instead of spinning forever.
+const status = document.getElementById('status');
+const stext = document.getElementById('stext');
+let tries = 0;
+async function check() {
+  tries++;
+  let me = null;
+  try { me = await fetch('/api/auth/me').then(r => r.json()); } catch (e) {}
+  if (me && me.is_paid) {
+    status.classList.add('ok');
+    stext.textContent = 'Your membership is active — the full archive is unlocked.';
+    return;
+  }
+  if (me && !me.logged_in) {
+    status.classList.add('ok');
+    stext.textContent = 'Payment received. Sign in on the front page with the email you used at checkout.';
+    return;
+  }
+  if (tries >= 15) {
+    stext.textContent = 'Payment received — activation can take a minute. Refresh this page shortly.';
+    return;
+  }
+  setTimeout(check, 2000);
+}
+check();
+</script>
+</body>
+</html>

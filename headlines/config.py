@@ -42,18 +42,21 @@ def get_providers() -> list:
         return os.environ.get(name) or keys.get(name, "")
 
     providers = []
-    if key("DEEPSEEK_API_KEY"):
+    factlab_key = key("FACTLAB_API_KEY")
+    if factlab_key:
         providers.append(Provider(
-            name="deepseek",
-            base_url="https://api.deepseek.com",
-            model=os.environ.get("DEEPSEEK_MODEL", "deepseek-chat"),
-            api_key=key("DEEPSEEK_API_KEY"),
+            name="factlab",
+            base_url=os.environ.get(
+                "FACTLAB_BASE_URL", "https://gpt.fact-lab.work/v1"),
+            model=os.environ.get("FACTLAB_MODEL", "deepseek-v4-flash"),
+            api_key=factlab_key,
         ))
-    if key("KIMI_API_KEY"):
+    if key("MINIMAX_API_KEY"):
         providers.append(Provider(
-            name="kimi",
-            base_url=os.environ.get("KIMI_BASE_URL", "https://api.moonshot.cn/v1"),
-            model=os.environ.get("KIMI_MODEL", "moonshot-v1-8k"),
-            api_key=key("KIMI_API_KEY"),
+            name="minimax",
+            base_url=os.environ.get(
+                "MINIMAX_BASE_URL", "https://studyhuyu.com/llm/v1"),
+            model=os.environ.get("MINIMAX_MODEL", "minimax-m3"),
+            api_key=key("MINIMAX_API_KEY"),
         ))
     return providers

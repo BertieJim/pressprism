@@ -10,11 +10,11 @@ import time
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import admin, auth, billing, country_detail, db, ingest, ratelimit, worldgraph
+from . import admin, auth, billing, country_detail, db, ingest, ratelimit, seo, watchdog, worldgraph
 from .incremental import run_cycle
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -29,11 +29,13 @@ app.include_router(ingest.router)
 app.include_router(country_detail.router)
 app.include_router(worldgraph.router)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
-_scheduler_state = {"last_cycle": None, "running": False, "new_last_cycle": 0}
+_scheduler_state = {"last_cycle": None, "running": False, "new_last_cycle": 0,
+                    "cycle_started": None}
 
 
 def _scheduler_loop():
     while True:
+        _scheduler_state["cycle_started"] = db.now()
         _scheduler_state["running"] = True
         try:
             new = run_cycle(on_progress=lambda m: print(f"[scheduler] {m}", flush=True))
@@ -55,16 +57,21 @@ def _scheduler_loop():
 def _start_scheduler():
     if os.environ.get("NO_SCHEDULER") != "1":
         threading.Thread(target=_scheduler_loop, daemon=True).start()
+        # Separate thread on purpose: check_relay_health rides the scheduler
+        # loop and dies with it when a cycle hangs (the 2026-07-12 lesson).
+        threading.Thread(target=watchdog.watchdog_loop,
+                         args=(_scheduler_state, SCRAPE_INTERVAL_MIN),
+                         daemon=True).start()
 
 
 @app.get("/")
 def index():
-    return FileResponse(STATIC_DIR / "index.html")
+    return HTMLResponse(seo.render_index())
 
 
 @app.get("/about")
 def about_page():
-    return FileResponse(STATIC_DIR / "about.html")
+    return HTMLResponse(seo.render_about())
 
 
 @app.get("/admin")
@@ -78,9 +85,32 @@ def admin_page(user: dict = Depends(auth.current_user)):
 
 @app.get("/robots.txt")
 def robots():
-    # Crawlers may index the pages; the JSON API is off limits (it's also
-    # rate-limited — see ratelimit.RateLimitMiddleware).
-    return PlainTextResponse("User-agent: *\nDisallow: /api/\nAllow: /\n")
+    return PlainTextResponse(seo.robots_txt())
+
+
+@app.get("/sitemap.xml")
+def sitemap():
+    return Response(seo.sitemap_xml(), media_type="application/xml")
+
+
+@app.get("/BingSiteAuth.xml")
+def bing_site_auth():
+    # Bing Webmaster Tools ownership proof — must live at the site root.
+    return FileResponse(STATIC_DIR / "BingSiteAuth.xml", media_type="application/xml")
+
+
+@app.get("/.well-known/atproto-did")
+def atproto_did():
+    # Bluesky handle verification: makes @pressprism.com the account handle.
+    # Exact DID, text/plain, no trailing newline.
+    return PlainTextResponse("did:plc:qw7c5otzar6jweo5ixc7vrfe")
+
+
+@app.get("/welcome")
+def welcome_page():
+    # Post-checkout landing (the Payment Link's after-payment redirect).
+    # noindex'd; fulfillment itself is webhook-driven, the page only reflects it.
+    return FileResponse(STATIC_DIR / "welcome.html")
 
 
 _CODE_RE = re.compile(r"^[A-Za-z]{2}$")
@@ -90,7 +120,10 @@ _CODE_RE = re.compile(r"^[A-Za-z]{2}$")
 def country_page(code: str):
     if not _CODE_RE.match(code):
         raise HTTPException(404, "unknown country")
-    return FileResponse(STATIC_DIR / "country.html")
+    page = seo.render_country(code)
+    if page is None:  # a real code shape but no such country in the archive
+        raise HTTPException(404, "unknown country")
+    return HTMLResponse(page)
 
 
 def _window_sql(since, until):
@@ -165,7 +198,8 @@ def overview(since: str = None, until: str = None,
             countries[r["code"]]["themes"] = json.loads(r["themes"] or "[]")
     return {
         "countries": sorted(countries.values(), key=lambda c: c["country"]),
-        "scheduler": {**_scheduler_state, "interval_min": SCRAPE_INTERVAL_MIN},
+        "scheduler": {**_scheduler_state, "interval_min": SCRAPE_INTERVAL_MIN,
+                      "watchdog": watchdog.status()},
         "access": auth.access_dict(user, clamped),
     }
 
@@ -391,7 +425,8 @@ def stats():
     return {
         "headlines": h["n"], "countries": h["c"], "outlets": h["o"],
         "latest": h["latest"], "seen_candidates": seen,
-        "scheduler": {**_scheduler_state, "interval_min": SCRAPE_INTERVAL_MIN},
+        "scheduler": {**_scheduler_state, "interval_min": SCRAPE_INTERVAL_MIN,
+                      "watchdog": watchdog.status()},
         # None = no relay feeding this server (local dev); see ingest.relay_status
         "relay": ingest.relay_status(),
     }

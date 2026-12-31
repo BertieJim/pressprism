@@ -7,14 +7,18 @@ No LLM, no local database — the server does all analysis and storage.
 
 Config:
 - `INGEST_URL`   target server base (default https://pressprism.com)
+- `INGEST_ORIGIN_IP` optional origin IP that bypasses a CDN/WAF while keeping
+  the `INGEST_URL` hostname for TLS and HTTP routing
 - `INGEST_TOKEN` bearer token, or a one-line `ingest.token` file at project root
 """
 
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from urllib.parse import urlsplit
 
-from curl_cffi import requests
+from curl_cffi import Curl, requests
+from curl_cffi.const import CurlOpt
 from curl_cffi.requests.exceptions import HTTPError
 
 from .blocklist import load_blocked, source_key
@@ -41,6 +45,30 @@ def _token() -> str:
             if line and not line.startswith("#"):
                 return line
     return ""
+
+
+def _server_session(base: str):
+    """Create the impersonated session used for authenticated server calls.
+
+    `INGEST_ORIGIN_IP` maps the public hostname directly to the origin via
+    libcurl's RESOLVE option. This preserves certificate verification and the
+    nginx Host header, but avoids a CDN/WAF blocking the relay's private ingest
+    route. Scraping publisher sites is unaffected.
+    """
+    origin = (os.environ.get("INGEST_ORIGIN_IP") or "").strip()
+    if not origin:
+        return requests.Session(impersonate="chrome")
+
+    parsed = urlsplit(base)
+    if not parsed.hostname or parsed.scheme not in {"http", "https"}:
+        raise ValueError(f"invalid INGEST_URL: {base}")
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    curl = Curl()
+    curl.setopt(
+        CurlOpt.RESOLVE,
+        [f"{parsed.hostname}:{port}:{origin}".encode("ascii")],
+    )
+    return requests.Session(curl=curl, impersonate="chrome")
 
 
 def _server_blocklist(sess, base: str, headers: dict):
@@ -83,7 +111,7 @@ def scrape_blocked_and_post(verbose: bool = True) -> int:
     # 2026-07-04 it's the client TLS fingerprint, not headers/payload/HTTP
     # version. The session also reuses the TLS connection across calls. It is
     # not thread-safe, so scrapes run in parallel but server calls are serial.
-    sess = requests.Session(impersonate="chrome")
+    sess = _server_session(base)
     headers = {"Authorization": f"Bearer {token}", "User-Agent": _UA}
 
     blocked = _server_blocklist(sess, base, headers)

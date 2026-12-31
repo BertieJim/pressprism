@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0b0e15">
 <link rel="preload" href="/static/fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/spectral-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/static/theme.css?v=4">
+<link rel="stylesheet" href="/static/theme.css?v=5">
 <style>
   /* ---- masthead ---- */
   header { padding: 14px 30px; display: flex; align-items: center; gap: 14px; }
@@ -86,7 +86,7 @@
         border-left: 2px solid transparent; border-radius: 2px 10px 10px 2px; }
   .hl:hover { background: var(--panel); }
   .hl .en { font-size: 14.5px; line-height: 1.5; }
-  .hl .orig { color: var(--faint); font-size: 12.5px; margin-top: 3px; }
+  .hl .orig { color: var(--faint); font-size: 13px; margin-top: 3px; }
   .hl .tags { display: flex; gap: 5px; margin-top: 7px; flex-wrap: wrap;
               align-items: center; }
   .hl .time { color: var(--faint); font-size: 11px; margin-left: auto;
@@ -237,6 +237,11 @@
     </div>
   </section>
 </main>
+
+<footer style="max-width:1150px;margin:0 auto;padding:0 30px 28px;color:var(--faint);font-size:12px">
+  Headlines remain © their outlets — shown as titles only, attributed and linked.
+  <a href="/about#copyright" style="color:var(--dim)">Copyright &amp; takedown</a>
+</footer>
 
 <script src="/static/d3.v7.min.js"></script>
 <script>
@@ -900,7 +905,10 @@ async function loadHeader() {
     const ov = (data.countries || []).find(c => c.code === CODE);
     if (ov) {
       document.getElementById('cname').textContent = ov.country;
-      document.title = `${ov.country} · Press Prism`;
+      // The server injects a richer SEO title; only fall back when it's
+      // missing (e.g. the shell opened straight from /static/).
+      if (/^Country ·/.test(document.title))
+        document.title = `${ov.country} · Press Prism`;
       document.getElementById('pulse').textContent = ov.pulse || '';
     }
   } catch (e) { /* header still shows the code */ }

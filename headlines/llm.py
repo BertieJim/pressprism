@@ -2,8 +2,9 @@
 entities, rewrite with identities spelled out, translate to English, and
 score extra aspects (tone, scope, frame, countries mentioned).
 
-Uses cheap OpenAI-compatible APIs (DeepSeek first, Kimi as fallback) and
-batches all of an outlet's headlines into a single request.
+Uses cheap OpenAI-compatible APIs (the free FactLab DeepSeek endpoint first,
+with MiniMax as fallback) and batches all of an outlet's headlines into a
+single request.
 """
 
 import json
@@ -11,6 +12,7 @@ import logging
 import os
 import random
 import re
+import threading
 import time
 
 import openai
@@ -19,6 +21,63 @@ from openai import OpenAI
 from .config import get_providers
 
 log = logging.getLogger(__name__)
+
+# FactLab is free and explicitly best-effort. If it is down or its account
+# pool has no matching model, retrying it for every outlet turns one outage
+# into hours of accumulated latency. One process-wide cooldown lets MiniMax
+# take over immediately while still probing FactLab again later.
+_factlab_cooldown_until = 0.0
+_factlab_cooldown_lock = threading.Lock()
+_factlab_model_override = None
+_factlab_model_lock = threading.Lock()
+
+
+def _factlab_is_cooling_down() -> bool:
+    with _factlab_cooldown_lock:
+        return time.monotonic() < _factlab_cooldown_until
+
+
+def _cool_down_factlab(error: Exception):
+    global _factlab_cooldown_until
+    seconds = max(0.0, float(os.environ.get(
+        "FACTLAB_FAILURE_COOLDOWN", "600")))
+    with _factlab_cooldown_lock:
+        _factlab_cooldown_until = time.monotonic() + seconds
+    log.warning("FactLab unavailable (%s); using fallback for %.0fs",
+                error, seconds)
+
+
+def _factlab_model(default: str) -> str:
+    with _factlab_model_lock:
+        return _factlab_model_override or default
+
+
+def _is_factlab_model_error(error: Exception) -> bool:
+    text = str(error).lower()
+    return ("model_not_found" in text
+            or ("model" in text and "not supported" in text))
+
+
+def _discover_factlab_model(client, requested: str) -> str | None:
+    """Return and cache a model currently advertised by the free gateway.
+
+    FactLab's account pool can change independently of the handout's model ID.
+    Prefer the requested model when present; otherwise use the first advertised
+    model so the free endpoint keeps working without a redeploy.
+    """
+    global _factlab_model_override
+    models = client.models.list()
+    ids = [getattr(model, "id", None) for model in models.data]
+    ids = [model_id for model_id in ids if model_id]
+    if not ids:
+        return None
+    selected = requested if requested in ids else ids[0]
+    with _factlab_model_lock:
+        _factlab_model_override = selected
+    if selected != requested:
+        log.warning("FactLab model %s unavailable; discovered %s",
+                    requested, selected)
+    return selected
 
 # Transient failures worth backing off and retrying: rate limits (429, which
 # includes "engine overloaded"), upstream 5xx, timeouts and dropped
@@ -113,7 +172,11 @@ def _build_user_prompt(outlet, country, candidates):
 
 
 def _extract_json(text: str) -> dict:
-    # Some models wrap JSON in code fences despite instructions.
+    # MiniMax M3 emits a reasoning preamble even in JSON mode. Discard it
+    # before finding the response object so braces inside the reasoning cannot
+    # make the greedy JSON match invalid. Some models also use code fences;
+    # the object search below intentionally tolerates those.
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL | re.IGNORECASE)
     match = re.search(r"\{.*\}", text, re.DOTALL)
     if not match:
         raise ValueError(f"no JSON in response: {text[:200]}")
@@ -130,7 +193,10 @@ def _chat(system: str, user: str) -> dict:
     """
     providers = get_providers()
     if not providers:
-        raise RuntimeError("No LLM API keys found (DEEPSEEK_API_KEY / KIMI_API_KEY)")
+        raise RuntimeError(
+            "No LLM API keys found "
+            "(FACTLAB_API_KEY / MINIMAX_API_KEY)"
+        )
 
     max_attempts = max(1, int(os.environ.get("LLM_MAX_RETRIES", "5")))
     base = float(os.environ.get("LLM_BACKOFF_BASE", "2"))
@@ -140,22 +206,59 @@ def _chat(system: str, user: str) -> dict:
     for attempt in range(max_attempts):
         retryable_seen = False
         for provider in providers:
+            # If FactLab is the only configured provider, keep trying it so a
+            # local/dev setup does not become permanently inert. Production
+            # has MiniMax and can safely skip it during the cooldown.
+            if (provider.name == "factlab" and len(providers) > 1
+                    and _factlab_is_cooling_down()):
+                continue
             client = OpenAI(api_key=provider.api_key, base_url=provider.base_url)
             try:
-                response = client.chat.completions.create(
-                    model=provider.model,
+                request = dict(
+                    model=(_factlab_model(provider.model)
+                           if provider.name == "factlab" else provider.model),
                     messages=[
                         {"role": "system", "content": system},
                         {"role": "user", "content": user},
                     ],
                     temperature=0.2,
-                    response_format={"type": "json_object"},
                 )
+                # FactLab's free gateway does not promise JSON-mode support.
+                # The prompt still demands JSON and _extract_json tolerates
+                # fences/reasoning wrappers, so omit this optional API feature
+                # for maximum compatibility.
+                if provider.name != "factlab":
+                    request["response_format"] = {"type": "json_object"}
+                if provider.name == "factlab":
+                    request["max_tokens"] = int(
+                        os.environ.get("FACTLAB_MAX_TOKENS", "16384"))
+                # MiniMax spends output tokens on its <think> preamble before
+                # producing the requested JSON, so its default output ceiling
+                # can truncate otherwise valid batches.
+                if provider.name == "minimax":
+                    request["max_tokens"] = int(
+                        os.environ.get("MINIMAX_MAX_TOKENS", "16384"))
+                response = client.chat.completions.create(**request)
                 data = _extract_json(response.choices[0].message.content)
                 data["_llm"] = provider.name
                 return data
             except Exception as e:  # noqa: BLE001 — try next provider on any API failure
+                if provider.name == "factlab" and _is_factlab_model_error(e):
+                    try:
+                        discovered = _discover_factlab_model(
+                            client, request["model"])
+                        if discovered and discovered != request["model"]:
+                            request["model"] = discovered
+                            response = client.chat.completions.create(**request)
+                            data = _extract_json(
+                                response.choices[0].message.content)
+                            data["_llm"] = provider.name
+                            return data
+                    except Exception as retry_error:  # noqa: BLE001
+                        e = retry_error
                 last_error = e
+                if provider.name == "factlab" and len(providers) > 1:
+                    _cool_down_factlab(e)
                 retryable_seen = retryable_seen or _is_retryable(e)
                 continue
 
